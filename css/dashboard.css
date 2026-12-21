@@ -71,3 +71,28 @@ dialog::backdrop { background:#26361c66 }
 #privacy { display:flex; gap:5px; align-items:center }
 #privacy.visible-plans .slash { display:none }
 #privacy svg { pointer-events:none }
+
+/* 左右の操作領域を確保し、残った幅で一言を中央に置く。 */
+.daily {
+  display:flex;
+  flex:1;
+  min-width:0;
+  align-items:center;
+  justify-content:center;
+  gap:12px;
+  color:#465928;
+  font-size:clamp(15px,1.1vw,19px);
+}
+.daily span {
+  flex:none;
+  border-radius:2em;
+  padding:3px 12px;
+  background:#ffdfac;
+  color:#74370d;
+  font-size:var(--caption);
+}
+.daily b { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+@media (max-width:1100px) {
+  .daily { order:1; flex-basis:100%; margin-bottom:6px }
+  .daily b { white-space:normal }
+}
