@@ -1,0 +1,110 @@
+:root {
+  --paper: #fffaf0;
+  --ink: #233719;
+  --olive: #667a34;
+  --line: #d8d3ad;
+  --orange: #ff9340;
+  --rust: #a4420b;
+  --sticky: #fff2ac;
+  --wash: #fff1c0;
+  --focus: #205c85;
+  --small: .9rem;
+  --body: 1.125rem;
+  --title: 1.5rem;
+  --space: 8px;
+  --pad: 20px;
+  --radius: 18px;
+  --control: 10px;
+  font: 100%/1.55 "Noto Sans JP","Yu Gothic UI",Meiryo,sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+* { box-sizing: border-box }
+body { margin: 0; font-size: var(--body) }
+button, input, textarea, summary {
+  color: inherit;
+  font: inherit;
+  accent-color: var(--olive);
+}
+button, input[type=text], textarea {
+  border: 1.5px solid var(--olive);
+  background: #fffdf6;
+  border-radius: var(--control);
+  padding: var(--space) 12px;
+}
+button, summary, label, input[type=checkbox] { cursor: pointer }
+button:hover:enabled, summary:hover, .entry:hover { background: var(--wash) }
+:focus-visible, .show-focus {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+:disabled, .inactive {
+  color: #666658;
+  border-color: #aaa99b;
+  background: #efeee6;
+  cursor: not-allowed;
+}
+.panel {
+  min-width: 0;
+  border: 1.5px solid #95a35e;
+  border-radius: var(--radius);
+  padding: var(--pad);
+  background: linear-gradient(125deg,#fffef7,#fff8e9);
+}
+h2 {
+  font-size: var(--title);
+  position: relative;
+  width: fit-content;
+  margin: 0 0 var(--pad);
+}
+h2::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -6px;
+  height: 7px;
+  background: var(--orange);
+  clip-path: polygon(0 45%,27% 15%,76% 32%,100% 0,96% 54%,38% 86%,1% 100%);
+  pointer-events: none;
+}
+.entry, summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space);
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.name { overflow-wrap: anywhere }
+.entry input { width: 21px; height: 21px; flex: none; appearance:none; border:2px solid var(--olive); border-radius:5px; cursor:pointer }
+#tasks input { border-radius:50% }
+.entry input:checked { background:var(--olive) }
+.entry input:checked::after { content:""; display:block; width:5px; height:10px; margin:1px 5px; border:solid white; border-width:0 2px 2px 0; transform:rotate(45deg) }
+.entry:has(:disabled) { color:#686855; cursor:not-allowed; background:#efeee6 }
+.entry input:disabled { cursor:not-allowed; border-color:#999 }
+.entry:has(:checked), button[aria-pressed=true] {
+  background: #edf1d3;
+  font-weight: bold;
+}
+.entry:has(:checked) .name { text-decoration: line-through }
+.badge {
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: var(--small);
+  border-radius: 2em;
+  padding: 3px 12px;
+  background: #ffdfac;
+  color: #693a12;
+}
+.due { background: #ffe2d4; color: #96351c }
+summary { border: 1px solid var(--line); border-radius: var(--control); padding: 9px 12px }
+summary::before { content: "▸" }
+details[open] summary::before { content: "▾" }
+.note { background: linear-gradient(155deg,#fff9cb,var(--sticky)); border-color: #c6ae4c }
+.note textarea {
+  background: repeating-linear-gradient(transparent 0 35px,#dcca794f 35px 36px);
+  line-height: 36px;
+  border: 0;
+  width: 100%;
+  resize: none;
+  display: block;
+  padding: 0;
+}
