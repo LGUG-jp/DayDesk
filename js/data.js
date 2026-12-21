@@ -1,0 +1,264 @@
+// JSON v1: UIや保存APIに依存しないモデル。IDは全コレクションで一意。
+const PaletteData = (() => {
+  'use strict';
+  const iso = (d) => d.toISOString();
+  const day = (d) =>
+    [
+      d.getFullYear(),
+      String(d.getMonth() + 1).padStart(2, '0'),
+      String(d.getDate()).padStart(2, '0'),
+    ].join('-');
+  const check = (ok) => {
+    if (!ok) throw Error('データの形式・参照・履歴が正しくありません。');
+  };
+  const obj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+  const id = (x) => typeof x === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(x);
+  const date = (x) =>
+    typeof x === 'string' &&
+    /^\d{4}-\d\d-\d\d$/.test(x) &&
+    Number.isFinite(Date.parse(x)) &&
+    new Date(x).toISOString().slice(0, 10) === x;
+  const stamp = (x) =>
+    typeof x === 'string' &&
+    Number.isFinite(Date.parse(x)) &&
+    new Date(x).toISOString() === x;
+  const index = (n, max) => Number.isInteger(n) && n >= 0 && n <= max;
+  const empty = () => ({
+    format: 'TaskPalette',
+    version: 1,
+    items: [],
+    events: [],
+    note: '',
+    settings: { theme: 'standard', privateMode: false },
+  });
+  const uid = () =>
+    Array.from(crypto.getRandomValues(new Uint32Array(4)), (v) =>
+      v.toString(16).padStart(8, '0'),
+    ).join('');
+  function event(d, op, t, now, occurrence = null, undoOf = null) {
+    d.events.push({
+      id: uid(),
+      target: t?.id ?? null,
+      op,
+      at: iso(now),
+      day: day(now),
+      name: t?.name ?? null,
+      occurrence,
+      undoOf,
+    });
+  }
+  function visit(d, now = new Date()) {
+    if (d.events.some((e) => e.op === 'visit' && e.day === day(now)))
+      return false;
+    event(d, 'visit', null, now);
+    return true;
+  }
+  function create(d, kind, name, now = new Date()) {
+    check(
+      ['task', 'routine', 'countdown'].includes(kind) &&
+        typeof name === 'string' &&
+        name.trim(),
+    );
+    const t = {
+      id: uid(),
+      kind,
+      name,
+      created: iso(now),
+      updated: iso(now),
+      order: d.items.reduce((m, i) => Math.max(m, i.order), -1) + 1,
+    };
+    if (kind === 'task')
+      Object.assign(t, { priority: 1, progress: 0, weight: null, due: null });
+    if (kind === 'routine')
+      Object.assign(t, {
+        frequency: 'daily',
+        time: '08:30',
+        weekdays: [],
+        monthDay: 1,
+        month: 1,
+        next: null,
+      });
+    if (kind === 'countdown')
+      Object.assign(t, { date: day(now), iconId: null });
+    d.items.push(t);
+    event(d, 'register', t, now);
+    return t;
+  }
+  // 履歴は削除・編集しない。取消は元の完了を参照。名前は操作時の値。
+  function replay(d) {
+    const items = new Map(d.items.map((t) => [t.id, t])),
+      states = new Map(),
+      active = new Map(),
+      latest = new Map(),
+      completedOccurrences = new Set(),
+      seen = new Set(),
+      days = new Set();
+    for (const e of d.events) {
+      check(
+        obj(e) &&
+          id(e.id) &&
+          !seen.has(e.id) &&
+          !items.has(e.id) &&
+          stamp(e.at) &&
+          date(e.day),
+      );
+      seen.add(e.id);
+      if (e.op === 'visit') {
+        check(
+          e.target === null &&
+            e.name === null &&
+            e.undoOf === null &&
+            e.occurrence === null &&
+            !days.has(e.day),
+        );
+        days.add(e.day);
+        continue;
+      }
+      const t = items.get(e.target);
+      check(t && typeof e.name === 'string');
+      const prev = states.get(t.id);
+      if (e.op === 'register') {
+        check(!prev);
+        states.set(t.id, 'active');
+      } else {
+        check(prev && t.kind !== 'countdown');
+        if (e.op === 'complete') {
+          check(prev === 'active');
+          if (t.kind === 'routine') {
+            const occurrenceKey = t.id + ':' + e.occurrence;
+            check(!completedOccurrences.has(occurrenceKey));
+            completedOccurrences.add(occurrenceKey);
+          }
+          latest.set(t.id, e.id);
+          active.set(e.id, e);
+          states.set(t.id, 'done');
+        } else if (e.op === 'undo') {
+          const orig = active.get(e.undoOf);
+          check(
+            orig &&
+              orig.target === t.id &&
+              latest.get(t.id) === orig.id &&
+              orig.occurrence === e.occurrence &&
+              prev === 'done',
+          );
+          active.delete(orig.id);
+          latest.delete(t.id);
+          completedOccurrences.delete(t.id + ':' + orig.occurrence);
+          states.set(t.id, 'active');
+        } else if (e.op === 'hide' || e.op === 'skip') {
+          check(prev === 'active' && (e.op !== 'skip' || t.kind === 'routine'));
+          states.set(t.id, e.op === 'hide' ? 'hidden' : 'waiting');
+        } else if (e.op === 'return') {
+          check(
+            prev === 'hidden' ||
+              prev === 'waiting' ||
+              (t.kind === 'routine' && prev === 'done'),
+          );
+          states.set(t.id, 'active');
+        } else check(false);
+      }
+      check(e.op === 'undo' || e.undoOf === null);
+      check(
+        t.kind === 'routine' && ['complete', 'undo', 'skip'].includes(e.op)
+          ? stamp(e.occurrence)
+          : e.occurrence === null,
+      );
+    }
+    check(states.size === items.size);
+    return { states, active };
+  }
+  function completed(d) {
+    return Array.from(replay(d).active.values());
+  }
+  function action(d, key, op, now = new Date(), occurrence = null) {
+    const t = d.items.find((x) => x.id === key);
+    check(t && ['complete', 'undo', 'hide', 'return', 'skip'].includes(op));
+    const prev =
+      op === 'undo'
+        ? completed(d)
+            .reverse()
+            .find((e) => e.target === key)
+        : null;
+    event(d, op, t, now, prev?.occurrence ?? occurrence, prev?.id ?? null);
+    try {
+      replay(d);
+    } catch (err) {
+      d.events.pop();
+      throw err;
+    }
+    t.updated = iso(now);
+  }
+  function parse(raw) {
+    const d = JSON.parse(raw);
+    check(obj(d) && d.format === 'TaskPalette');
+    if (d.version !== 1) throw Error('未対応のデータ版です。');
+    check(
+      Array.isArray(d.items) &&
+        Array.isArray(d.events) &&
+        typeof d.note === 'string' &&
+        obj(d.settings),
+    );
+    check(
+      ['standard', 'piyochiku'].includes(d.settings.theme) &&
+        typeof d.settings.privateMode === 'boolean',
+    );
+    const seen = new Set();
+    for (const t of d.items) {
+      check(
+        obj(t) &&
+          id(t.id) &&
+          !seen.has(t.id) &&
+          typeof t.name === 'string' &&
+          t.name.trim() &&
+          stamp(t.created) &&
+          stamp(t.updated) &&
+          Number.isSafeInteger(t.order) &&
+          t.order >= 0,
+      );
+      seen.add(t.id);
+      switch (t.kind) {
+        case 'task':
+          check(
+            index(t.priority, 2) &&
+              index(t.progress, 3) &&
+              (t.weight === null || index(t.weight, 3)) &&
+              (t.due === null || date(t.due)),
+          );
+          break;
+        case 'countdown':
+          if (t.iconId === undefined) t.iconId = null;
+          check(date(t.date) && (t.iconId === null || id(t.iconId)));
+          break;
+        case 'routine':
+          check(
+            [
+              'daily',
+              'weekly',
+              'monthly',
+              'quarterly',
+              'semiannual',
+              'annual',
+            ].includes(t.frequency) &&
+              typeof t.time === 'string' &&
+              /^([01]\d|2[0-3]):[0-5]\d$/.test(t.time) &&
+              Array.isArray(t.weekdays) &&
+              t.weekdays.every((v) => index(v, 6)) &&
+              new Set(t.weekdays).size === t.weekdays.length &&
+              (t.frequency !== 'weekly' || t.weekdays.length) &&
+              (t.monthDay === 'last' ||
+                (index(t.monthDay, 31) && t.monthDay > 0)) &&
+              index(t.month, 12) &&
+              t.month > 0 &&
+              (t.next === null || stamp(t.next)),
+          );
+          break;
+        default:
+          check(false);
+      }
+    }
+    replay(d);
+    return d;
+  }
+  return { empty, day, create, action, visit, parse, replay, completed, uid };
+})();
+if (typeof module !== 'undefined') module.exports = PaletteData;
