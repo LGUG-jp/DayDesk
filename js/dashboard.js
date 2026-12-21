@@ -3,7 +3,12 @@ const $ = selector => document.querySelector(selector);
 const dialog = $('dialog');
 const taskNames = ['説明資料を作る','会議の出欠を回答','旅行のしおりを作る','定期券を更新する','図書館に本を返す','研修資料を見直す','会場の予約を確認','週末の買い物','写真を整理する','ホテルを予約'];
 const routineNames = ['月次レポートの作成','週間予定の確認','定例会議の準備','メール確認','データの保存','日誌を記入','デスクの整理','明日の準備'];
-const trips = ['♨️　温泉旅行','🎍　冬の旅行','🎸　ライブ','🎂　誕生日','🌸　お花見','🚄　春の旅行'];
+const trips = ['温泉旅行','冬の旅行','ライブ','誕生日','お花見','春の旅行'];
+const tripIcons = ['onsen','new-year','microphone','cake','sakura','train'].map(id => 'event-'+id);
+const statuses = ['未着手','着手中','保留中','回答待ち'];
+const priorities = ['余裕があれば','通常','必達'];
+const weights = ['ライト','ミドル','ヘビー','超ヘビー'];
+let weightTheme = 0;
 const dates = [5,11,26,32,98,112];
 const deadlines = [['today','本日まで！'],['near','明日まで'],['soon','あと3日'],['later','あと14日']];
 let plans, historyItems, hiddenItems, waitingItems;
@@ -47,10 +52,41 @@ function element(tag, text, className = '') {
   node.textContent = text;
   return node;
 }
+function iconImage(item, className = '', alt = '') {
+  const wrapper = element('span','','asset-icon '+className);
+  const img = document.createElement('img');
+  img.alt = alt;
+  img.src = item.src;
+  img.draggable = false;
+  img.onerror = () => {
+    img.remove();
+    wrapper.textContent = alt ? '◇' : '';
+    if (alt) wrapper.setAttribute('aria-label',alt);
+  };
+  wrapper.append(img);
+  if (alt) {
+    wrapper.title = alt;
+    wrapper.setAttribute('role','img');
+    wrapper.setAttribute('aria-label',alt);
+    img.alt = '';
+  } else wrapper.setAttribute('aria-hidden','true');
+  return wrapper;
+}
+function weightIcon(level) {
+  const item = ICONS.weight[weightTheme*4+level];
+  return iconImage(item,'weight-icon',weights[level]);
+}
+function refreshWeights() {
+  document.querySelectorAll('#tasks [data-weight]').forEach(row => {
+    row.querySelector('.weight-icon')?.remove();
+    row.querySelector('.name').after(weightIcon(Number(row.dataset.weight)));
+  });
+}
+$('.portrait').append(iconImage(ICONS.mascot,'mascot-icon'));
 function show(title, lines) {
   $('#title').textContent = title;
   $('#contents').textContent = lines.join('\n') || '該当する項目はありません。';
-  dialog.showModal();
+  if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
 }
 function counts() {
@@ -58,7 +94,7 @@ function counts() {
   $('#routine-count').textContent = $('#routines').childElementCount + '件';
   $('output').textContent = historyItems.length;
 }
-function appendRow(list, name, badge) {
+function appendRow(list, name, badge, traits) {
   const row = element('div','','entry');
   const check = document.createElement('input');
   check.type = 'checkbox';
@@ -68,12 +104,23 @@ function appendRow(list, name, badge) {
     const next = row.nextElementSibling || row.previousElementSibling;
     row.remove();
     counts();
-    (next?.firstChild || list.parentElement.querySelector('button')).focus();
+    (next?.querySelector('input') || list.parentElement.querySelector('button')).focus();
   };
   const label = element('button',name,'name');
   label.title = name;
   label.onclick = () => show('全文',[name,badge?.[1] || '']);
   row.append(check,label);
+  if (traits) {
+    row.classList.add('priority-'+traits.priority);
+    const status = element('span','','status-dot status-'+traits.status);
+    status.title = statuses[traits.status];
+    status.setAttribute('role','img');
+    status.setAttribute('aria-label',statuses[traits.status]);
+    check.before(status);
+    row.dataset.weight = traits.weight;
+    row.append(weightIcon(traits.weight));
+    label.onclick = () => show('全文',[name,badge?.[1] || '',priorities[traits.priority],statuses[traits.status],weights[traits.weight]]);
+  }
   if (badge) row.append(element('span',badge[1],'badge '+badge[0]));
   list.append(row);
 }
@@ -85,15 +132,50 @@ function drawPlans() {
   $('#all').disabled = privateMode;
   $('#all').textContent = privateMode ? '非表示中' : 'すべて表示（'+plans.length+'件）';
   if (privateMode) return;
-  plans.slice(0,5).forEach(([name,days]) => {
+  plans.slice(0,5).forEach(([name,days,iconId], index) => {
     const row = element('div','','entry');
     const label = element('button',name,'name');
-    label.onclick = () => show('カウントダウン',[name,'あと'+days+'日']);
+    label.onclick = () => editPlanIcon(index);
     const badge = element('span','あと ','badge');
     badge.append(element('b',days),' 日');
-    row.append(label,badge);
+    row.append(iconImage(ICONS.events.find(i=>i.id===iconId) || ICONS.events.find(i=>i.id==='event-star'),'event-icon'),label,badge);
     box.append(row);
   });
+}
+function editPlanIcon(index) {
+  if (privateMode) return;
+  const [name,days,iconId] = plans[index];
+  show('予定のアイコンを選ぶ',[name,'あと'+days+'日']);
+  const gallery = element('div','','icon-gallery');
+  gallery.setAttribute('aria-label','予定のアイコン80種類');
+  ICONS.events.forEach(item => {
+    const button = element('button','','icon-choice');
+    button.type = 'button';
+    button.setAttribute('aria-pressed',String(iconId===item.id));
+    button.append(iconImage(item,'gallery-icon'),element('span',item.label));
+    button.onclick = () => {
+      plans[index][2] = item.id;
+      drawPlans();
+      dialog.close();
+      const target = $('#plans').children[index]?.querySelector('button') || $('#all');
+      target.focus();
+    };
+    gallery.append(button);
+  });
+  $('#contents').append(gallery);
+  gallery.querySelector('[aria-pressed=true]')?.focus();
+}
+function showAllPlans() {
+  if (privateMode) return;
+  show('すべての予定',[]);
+  const list=element('div','','all-plans-list');
+  plans.forEach(([name,days,iconId],index)=>{
+    const button=element('button',name+'　あと'+days+'日','all-plan');
+    button.prepend(iconImage(ICONS.events.find(i=>i.id===iconId)||ICONS.events.find(i=>i.id==='event-star'),'event-icon'));
+    button.onclick=()=>editPlanIcon(index);
+    list.append(button);
+  });
+  $('#contents').replaceChildren(plans.length?list:element('p','該当する項目はありません。'));
 }
 function reset() {
   const mode = $('#mode').selectedIndex;
@@ -106,9 +188,9 @@ function reset() {
   $('#waiting').textContent = '▸　待機中　'+waitingItems.length+'件';
   $('#tasks').replaceChildren();
   $('#routines').replaceChildren();
-  sample(taskNames).forEach((name,i) => appendRow($('#tasks'),name,deadlines[i] && ['deadline '+deadlines[i][0],deadlines[i][1]]));
+  sample(taskNames).forEach((name,i) => appendRow($('#tasks'),name,deadlines[i] && ['deadline '+deadlines[i][0],deadlines[i][1]],{priority:[2,1,1,0][i%4],status:i%4,weight:[3,0,2,1][i%4]}));
   sample(routineNames).forEach((name,i) => appendRow($('#routines'),name,['',['毎月21日','毎週月曜','毎週水曜'][i] || '毎日']));
-  plans = sample(trips).map((name,i) => [name,dates[i] ?? i+110]);
+  plans = sample(trips).map((name,i) => [name,dates[i] ?? i+110,tripIcons[i%tripIcons.length]]);
   $('textarea').value = sample(['水曜の会議は第2会議室','帰りにコーヒー豆']).join('\n');
   document.querySelectorAll('.list,textarea,#plans').forEach(node => node.scrollTop = 0);
   counts();
@@ -143,10 +225,19 @@ $('#new-routine').onclick = () => {
   };
   input.focus();
 };
-$('#privacy').onclick = () => { privateMode = !privateMode; drawPlans(); };
-$('#all').onclick = () => show('すべての予定',plans.map(([name,d]) => name+'　あと'+d+'日'));
+$('#privacy').onclick = () => { privateMode = !privateMode; if (privateMode) $('#contents').replaceChildren(); drawPlans(); };
+$('#all').onclick = showAllPlans;
 $('#history').onclick = () => show('今日の完了',historyItems);
 $('#hidden-list').onclick = () => show('非表示リスト',hiddenItems);
 $('#waiting').onclick = () => show('待機中',waitingItems);
-$('#guide').onclick = () => show('表示見本',['右上の選択欄で件数を切り替えられます。','項目名を押すと全文が開きます。','見本の切り替えや再読み込みで入力内容は消えます。']);
+$('#guide').onclick = () => {
+  show('表示見本',['右上の選択欄で件数を切り替えられます。','タスク名で全文、予定名で80種類のアイコン選択を開きます。','見本の切り替えや再読み込みで入力内容は消えます。']);
+  const label = element('label','重さアイコンのテーマ ');
+  const select = document.createElement('select');
+  ['スタンダード','ぴよちく'].forEach(name => select.append(element('option',name)));
+  select.selectedIndex = weightTheme;
+  select.onchange = () => { weightTheme = select.selectedIndex; refreshWeights(); };
+  label.append(select);
+  $('#contents').append(label);
+};
 reset();
