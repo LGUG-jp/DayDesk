@@ -1,0 +1,98 @@
+:root {
+  --gap: clamp(10px,1.6vh,18px);
+  --pad: clamp(12px,2vh,22px);
+  --title: clamp(20px,2.9vh,28px);
+}
+body { height:100dvh; display:grid; grid-template-rows:auto minmax(0,1fr) }
+header, .line, form, .done { display:flex; align-items:center; gap:12px }
+header { border-bottom:2px solid #9ca85c; padding:4px 1.5%; font-weight:bold }
+header strong { font-size:1.9rem }
+time { font-size:var(--title); font-variant-numeric:tabular-nums }
+#date { border-left:1px solid var(--olive); padding-left:20px; margin-left:8px }
+header label, .line button:last-child, .line form { margin-left:auto }
+button, header label, select, small { font-size:var(--small) }
+select { padding:6px; background:var(--paper); color:inherit; border-radius:8px }
+button { padding:5px 10px; white-space:nowrap }
+#guide, #new-routine { font-size:1.25rem; padding:1px 9px }
+main {
+  display:grid;
+  grid-template-columns:36fr 32fr 32fr;
+  grid-template-rows:20fr 30fr 50fr;
+  gap:var(--gap);
+  padding:var(--gap);
+}
+.panel { min-height:0; display:flex; flex-direction:column; gap:var(--gap) }
+.column { grid-row:1/4 }
+h2 { margin:0 0 5px; line-height:1.35 }
+small { color:#526727; background:#ebefce; border-radius:20px; padding:2px 10px }
+#add input { flex:1; min-width:0; padding:6px 10px }
+.list, #plans, .note textarea { min-height:0; flex:1; overflow:auto }
+.list { padding:0 6px }
+.entry { height:clamp(44px,6vh,64px); padding:0 3px }
+#routines .entry { height:clamp(50px,7.5vh,81px) }
+.entry .name {
+  min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+  background:none; padding:2px; border:0; font-size:var(--body); text-align:left;
+}
+.entry input { flex:none }
+.column > button { text-align:left; padding:8px 14px; border-color:#c8c18a; font-weight:bold }
+.panel.done { flex-direction:row; justify-content:space-around; border-color:var(--orange); gap:4px; padding:6px 12px }
+.done output { font-size:clamp(36px,6vh,70px); color:var(--rust); font-weight:bold; line-height:1.1 }
+.note textarea { line-height:clamp(21px,2.65vh,30px); background:repeating-linear-gradient(transparent 0 calc(1lh - 1px),#d4b84a66 calc(1lh - 1px) 1lh) }
+#plans { display:grid; grid-template-rows:repeat(5,minmax(0,1fr)); padding:0 5px }
+#plans .entry { height:100%; min-height:38px }
+#plans b { color:var(--rust); font-size:1.35em }
+#all { align-self:center; border:0; color:#4f6121; background:transparent; text-decoration:underline }
+dialog { width:min(540px,90vw); max-height:80dvh; color:inherit; background:var(--paper); border:1px solid var(--olive); border-radius:var(--radius); padding:0 20px 14px }
+dialog .line { position:sticky; top:0; padding:14px 0; background:var(--paper) }
+dialog::backdrop { background:#26361c66 }
+#contents { overflow-wrap:anywhere; white-space:pre-wrap; line-height:2 }
+#contents input { width:100%; margin:10px 0 }
+.list :focus-visible, #plans :focus-visible { outline-offset:-2px }
+/* #4 までの装飾。原案から文字を含まない領域を表示する。 */
+.art { background:url(../docs/design/daydesk-mock.png) no-repeat; display:block; pointer-events:none; mix-blend-mode:multiply; mask-image:radial-gradient(ellipse closest-side,black 76%,transparent 130%) }
+.sun { width:122px; height:52px; background-size:1338px auto; background-position:-3px -4px }
+.portrait { width:34%; height:100%; container-type:size; display:grid; place-items:center }
+.chick { width:min(100cqw,109cqh); aspect-ratio:152/139; background-size:1100% auto; background-position:88.95% 18.95%; clip-path:polygon(0 14%,40% 0,100% 0,100% 100%,0 100%) }
+@media(max-height:800px) {
+  .panel { gap:8px }
+  .events { padding-block:9px }
+  #all { padding:1px }
+  .entry .today { font-size:15px }
+}
+@media(max-width:1100px), (max-height:670px) {
+  body { height:auto; display:block }
+  header { flex-wrap:wrap }
+  main { grid-template-columns:1fr; grid-template-rows:repeat(2,560px) 150px 230px 360px }
+  .column { grid-row:auto }
+  .panel { min-width:0 }
+  .entry { gap:3px }
+}
+#privacy { display:flex; gap:5px; align-items:center }
+#privacy.visible-plans .slash { display:none }
+#privacy svg { pointer-events:none }
+
+/* 左右の操作領域を確保し、残った幅で一言を中央に置く。 */
+.daily {
+  display:flex;
+  flex:1;
+  min-width:0;
+  align-items:center;
+  justify-content:center;
+  gap:12px;
+  color:#465928;
+  font-size:clamp(15px,1.1vw,19px);
+}
+.daily span {
+  flex:none;
+  border-radius:2em;
+  padding:3px 12px;
+  background:#ffdfac;
+  color:#74370d;
+  font-size:var(--caption);
+}
+.daily b { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+@media (max-width:1100px) {
+  .daily { order:1; flex-basis:100%; margin-bottom:6px }
+  .daily b { white-space:normal }
+}

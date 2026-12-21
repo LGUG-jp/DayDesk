@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DayDesk ｜ 固定レイアウト見本</title>
+<link rel="stylesheet" href="css/theme.css">
+<link rel="stylesheet" href="css/dashboard.css">
+<header>
+  <i class="art sun"></i><strong>DayDesk</strong>
+  <time id="date"></time><time id="clock"></time>
+  <div class="daily"><span>今日の一言</span><b id="message"></b></div>
+  <label>表示見本 <select id="mode"><option>標準</option><option>0件</option><option>100件</option><option>長文</option></select></label>
+  <button id="guide" aria-label="見本の設定と使い方">⚙</button>
+</header>
+<main>
+  <section class="panel column">
+    <div class="line"><h2>今日のタスク</h2><small id="task-count"></small></div>
+    <form id="add"><input type="text" placeholder="タスクを入力" aria-label="タスク名" required><button>＋ 追加</button></form>
+    <div class="list" id="tasks"></div>
+    <button id="hidden-list">▸　非表示リスト</button>
+  </section>
+  <section class="panel column">
+    <div class="line"><h2>ルーチン</h2><small id="routine-count"></small><button id="new-routine" aria-label="ルーチン追加">＋</button></div>
+    <div class="list" id="routines"></div>
+    <button id="waiting">▸　待機中</button>
+  </section>
+  <section class="panel done">
+    <div><h2>今日の完了</h2><output>8</output> 件</div>
+    <div class="portrait"><i class="art chick"></i></div>
+    <button id="history">詳細 ›</button>
+  </section>
+  <section class="panel note">
+    <h2>メモ</h2><textarea aria-label="メモ" placeholder="自由にメモ"></textarea>
+  </section>
+  <section class="panel events">
+    <div class="line"><h2>カウントダウン</h2><button id="privacy"><svg width="20" height="16" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 9Q12 -6 23 9Q12 24 1 9Z"/><circle cx="12" cy="9" r="4"/><path class="slash" d="M3 1L21 17"/></svg><span>隠す</span></button></div>
+    <div id="plans"></div><button id="all">すべて表示</button>
+  </section>
+</main>
+<dialog aria-labelledby="title">
+  <div class="line"><h2 id="title"></h2><form method="dialog"><button autofocus>閉じる</button></form></div>
+  <div id="contents"></div>
+</dialog>
+<script src="js/dashboard.js"></script>
+</html>
