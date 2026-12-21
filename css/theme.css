@@ -8,9 +8,13 @@
   --sticky: #fff2ac;
   --wash: #fff1c0;
   --focus: #205c85;
+  --caption: .8125rem;
+  --urgent: #bf241b;
+  --soon: #ffd23e;
+  --later: #d5ebff;
   --small: .9rem;
   --body: 1.125rem;
-  --title: 1.5rem;
+  --title: 1.625rem;
   --space: 8px;
   --pad: 20px;
   --radius: 18px;
@@ -88,13 +92,13 @@ h2::after {
 .badge {
   margin-left: auto;
   white-space: nowrap;
-  font-size: var(--small);
+  font-weight: 600;
+  font-size: var(--caption);
   border-radius: 2em;
   padding: 3px 12px;
   background: #ffdfac;
   color: #693a12;
 }
-.due { background: #ffe2d4; color: #96351c }
 summary { border: 1px solid var(--line); border-radius: var(--control); padding: 9px 12px }
 summary::before { content: "▸" }
 details[open] summary::before { content: "▾" }
@@ -107,4 +111,35 @@ details[open] summary::before { content: "▾" }
   resize: none;
   display: block;
   padding: 0;
+}
+
+/* 期限の状態は文言でも示す。吹き出しの突起は行高に含めない。 */
+.deadline { font-size: var(--small); font-weight: 700 }
+.deadline.later { background: var(--later); color: #124b92 }
+.deadline.soon { background: var(--soon); color: #573500 }
+.deadline.near { background: #ffe1d9; color: var(--urgent); border: 1px solid }
+.deadline strong { font-size: 1.22em; line-height: 1 }
+.deadline.today {
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+  color: white;
+  font-size: 1rem;
+  margin-right: 7px;
+  padding: 2px 15px;
+}
+.deadline.today::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -9px -8px;
+  background: var(--urgent);
+  clip-path: polygon(0 49%,10% 38%,4% 14%,20% 21%,22% 3%,33% 15%,44% 0,52% 14%,68% 2%,70% 16%,89% 6%,86% 23%,99% 19%,94% 46%,100% 63%,89% 68%,96% 90%,77% 81%,74% 100%,60% 85%,48% 99%,39% 85%,23% 98%,22% 82%,4% 91%,10% 66%);
+}
+.deadline.today b { display:inline-block; font-size:1.25em; line-height:1; transform:rotate(10deg) }
+.entry:has(:checked,:disabled) .deadline { background:#e4e4da; color:#50534b; border:0 }
+.entry:has(:checked,:disabled) .today::before { display:none }
+@media (forced-colors: active) {
+  .deadline.today { border: 2px solid }
+  .deadline.today::before { display:none }
 }

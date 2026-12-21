@@ -9,14 +9,14 @@
 .art { background: url(daydesk-mock.png) no-repeat; display:block; pointer-events:none; mix-blend-mode:multiply; flex:none }
 .art { mask-image: radial-gradient(ellipse closest-side,black 78%,transparent 132%) }
 .chick { clip-path:polygon(0 12%,40% 0,100% 0,100% 100%,0 100%) }
-@media(max-height:800px){:root{--pad:14px}.stack{gap:8px}.bar{margin:8px 0}header{padding-block:0}.note textarea{height:72px}}
+@media(max-height:800px){.books{display:none}:root{--pad:14px}.stack{gap:8px}.bar{margin:8px 0}header{padding-block:0}.note textarea{height:72px}}
 .sun { width:150px; height:66px; background-position:-4px -4px }
 .chick { width:152px; height:139px; background-position:-1352px -152px }
 .books { width:264px; height:100px; background-position:-257px -809px; margin:auto 0 0 auto }
 .leaves { width:164px; height:86px; background-position:-372px -100px; position:absolute; top:4px; right:7px }
 header, .bar, .count, form { display:flex; align-items:center; gap:12px }
 header { padding:6px 2%; border-bottom:2px solid #97a45b; font-weight:bold }
-strong { font-size:2rem }
+header strong { font-size:2rem }
 time { border-left:1px solid var(--olive); padding-left:24px; margin-left:14px; font-size:var(--title) }
 header button { margin-left:auto }
 main { padding:0 2% 24px; max-width:1700px; margin:auto }
@@ -45,7 +45,7 @@ dialog::backdrop { background:#21331c55 }
 <header><i class="art sun"></i><strong>DayDesk</strong><time datetime="2026-12-21T19:08">12月21日（月）　19:08</time><button id="settings">⚙ 設定</button></header>
 <main>
 <div class="bar">
-<h1>手帳の部品見本</h1>
+<h1>手帳の部品見本　<small>期限の見え方</small></h1>
 <small>操作状態</small>
 <button aria-pressed="true">通常</button><button aria-pressed="false">選択</button><button aria-pressed="false">フォーカス</button><button aria-pressed="false">無効</button>
 </div>
@@ -54,8 +54,10 @@ dialog::backdrop { background:#21331c55 }
 <i class="art leaves"></i><h2>今日のタスク</h2>
 <form><input type="text" aria-label="タスク名" placeholder="タスクを入力"><button>＋ 追加</button></form>
 <div id="tasks">
-<label class="entry"><input type="checkbox"><span class="name">説明資料を作る</span><span class="badge due">本日まで</span></label>
-<label class="entry"><input type="checkbox"><span class="name">旅行のしおりを作る</span><span class="badge">あと3日</span></label>
+<label class="entry"><input type="checkbox"><span class="name">説明資料を作る</span><span class="badge deadline today">本日まで<b>！</b></span></label>
+<label class="entry"><input type="checkbox"><span class="name">会議の出欠を回答</span><span class="badge deadline near">明日まで</span></label>
+<label class="entry"><input type="checkbox"><span class="name">旅行のしおりを作る</span><span class="badge deadline soon">あと <strong>3</strong> 日</span></label>
+<label class="entry"><input type="checkbox"><span class="name">定期券を更新する</span><span class="badge deadline later">あと <strong>14</strong> 日</span></label>
 <label class="entry"><input type="checkbox"><span class="name">図書館に本を返す</span></label>
 </div>
 <details><summary>非表示リスト<span class="badge">1件</span></summary><p>週末の買い物</p></details>
@@ -78,7 +80,7 @@ dialog::backdrop { background:#21331c55 }
 <section class="panel"><h2>カウントダウン</h2><div class="entry">温泉旅行<span class="badge">あと 5 日</span></div></section>
 </div>
 </div>
-<footer>入力・チェック・開閉を試せます。日付と件数は固定の見本です。変更は再読み込みで元に戻ります。</footer>
+<footer>期限の配色案　8日以上は青、2〜7日は黄、前日と当日は赤。日付と件数は固定の見本です。変更は再読み込みで元に戻ります。</footer>
 </main>
 <dialog aria-labelledby="caption"><h2 id="caption"></h2><p>ボタンとダイアログの表示見本です。</p><form method="dialog"><button>閉じる</button></form></dialog>
 <script>
