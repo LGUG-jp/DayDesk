@@ -107,9 +107,6 @@ dialog::backdrop { background:#26361c66 }
 .status-2 { background:#9165bb }
 .status-3 { background:#e88b30 }
 #tasks .entry { border-radius:8px; padding-inline:6px }
-#tasks .priority-0 { background:#fffbea }
-#tasks .priority-1 { background:#fff1b8 }
-#tasks .priority-2 { background:#ffd39b }
 #tasks .entry:hover { box-shadow:inset 0 0 0 1px #b19758 }
 #tasks .name { flex:1 }
 #tasks .weight-icon { margin-left:auto }
@@ -121,3 +118,17 @@ dialog::backdrop { background:#26361c66 }
 .icon-choice[aria-pressed=true] { border:2px solid #a4420b; background:#ffdfac }
 .all-plans-list { display:grid; gap:6px }
 .all-plan { display:flex; align-items:center; gap:6px; white-space:normal; text-align:left; overflow-wrap:anywhere }
+
+/* #6: importance is retained only in backups. Deadline badges carry urgency. */
+#tasks .entry { background:var(--paper); gap:5px; position:relative }
+#tasks .task-control { border:0; padding:0; background:transparent; min-width:24px; height:32px; display:grid; place-items:center }
+#tasks .task-control:hover { background:var(--wash) }
+#tasks .task-grip { cursor:grab; color:#766d4e; font-size:1.1rem }
+#tasks .task-weight { color:#766d4e }
+#tasks .drop-before { box-shadow:inset 0 3px var(--focus) }
+#tasks .drop-after { box-shadow:inset 0 -3px var(--focus) }
+#contents .task-editor { display:grid; gap:10px }
+#contents .task-editor input { margin:0 }
+#contents .task-actions { display:flex; flex-wrap:wrap; gap:6px }
+#contents .hidden-task { display:flex; align-items:center; gap:8px; justify-content:space-between }
+.done .done-dot { color:#418143 }

@@ -219,7 +219,8 @@ const PaletteData = (() => {
       switch (t.kind) {
         case 'task':
           check(
-            index(t.priority, 2) &&
+            (t.deletedAt === undefined || stamp(t.deletedAt)) &&
+              index(t.priority, 2) &&
               index(t.progress, 3) &&
               (t.weight === null || index(t.weight, 3)) &&
               (t.due === null || date(t.due)),
@@ -256,7 +257,10 @@ const PaletteData = (() => {
           check(false);
       }
     }
-    replay(d);
+    const {states} = replay(d);
+    for (const t of d.items) {
+      if (t.deletedAt !== undefined) check(t.kind === 'task' && states.get(t.id) === 'hidden');
+    }
     return d;
   }
   return { empty, day, create, action, visit, parse, replay, completed, uid };
