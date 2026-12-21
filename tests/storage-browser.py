@@ -199,6 +199,10 @@ with TemporaryDirectory() as profile, sync_playwright() as w:
     )
     denied.goto(root)
     denied.get_by_text("未保存・対処", exact=True).wait_for()
+    assert not denied.evaluate("""() => {
+      const event = new Event('beforeunload', { cancelable: true });
+      dispatchEvent(event); return event.defaultPrevented;
+    }""")
     denied.locator("textarea").fill("拒否後のメモ")
     denied.locator("#storage").click()
     with denied.expect_download() as fallback:
@@ -261,6 +265,7 @@ with TemporaryDirectory() as profile, sync_playwright() as w:
     load(h, exported)
     h.get_by_text("全件を置き換える", exact=True).click()
     h.get_by_text("復元しました。", exact=True).wait_for()
+    assert not h.get_by_text("元の保存内容をそのまま退避", exact=True).count()
     close(h)
     stable(h)
     # Failed atomic restore keeps the old view and disk copy.

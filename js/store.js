@@ -1,13 +1,18 @@
 // 同一パスの複数タブは、読み取り・世代比較・書き込みを一つの排他トランザクションで行う。
 const PaletteStore = (() => {
   'use strict';
+  const disconnected = new WeakSet();
   function open() {
     return new Promise((resolve, reject) => {
       const q = indexedDB.open('TaskPalette-vault', 1);
       q.onupgradeneeded = () => q.result.createObjectStore('documents');
       q.onsuccess = () => {
         const db = q.result;
-        db.onversionchange = () => db.close();
+        db.onversionchange = () => {
+          disconnected.add(db);
+          db.close();
+        };
+        db.onclose = () => disconnected.add(db);
         resolve(db);
       };
       q.onerror = () => reject(q.error);
@@ -15,7 +20,7 @@ const PaletteStore = (() => {
     });
   }
   // ディレクトリURLと index.html は同じ保存先。別の配布フォルダは独立。
-  const key = location.pathname.replace(/\/index\.html$/, '/');
+  const key = location.pathname.replace(/\/index\.html$/i, '/');
   function transaction(db, expected, next) {
     const write = next !== undefined;
     return new Promise((resolve, reject) => {
@@ -53,6 +58,7 @@ const PaletteStore = (() => {
   }
   return {
     open,
+    closed: (db) => !db || disconnected.has(db),
     read: (db) => transaction(db),
     write: (db, revision, json) => transaction(db, revision, json),
   };

@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+globalThis.crypto ??= require('node:crypto').webcrypto;
 const D = require('../js/data.js');
 test('visit, complete, undo, complete: counts and idempotent visits', () => {
   const d = D.empty(),
