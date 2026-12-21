@@ -1,0 +1,461 @@
+// 既存の表示見本は揮発のまま隔離。保存対象は domain の値のみで、DOM を保存しない。
+(() => {
+  'use strict';
+  const D = PaletteData,
+    S = PaletteStore;
+  const personal = () => $('#mode').value === 'personal';
+  let doc = D.empty(),
+    db,
+    rev = null,
+    ready = false,
+    readable = false;
+  let corrupt = false,
+    revision = 0,
+    saved = 0,
+    writing = null,
+    failure = '',
+    candidate = null,
+    restoring = false,
+    composingNote = false,
+    noteTimer;
+  const notice = $('#storage');
+  function status() {
+    notice.textContent = !ready
+      ? '読込中'
+      : failure
+        ? '未保存・対処'
+        : revision !== saved
+          ? '保存中…'
+          : '保存・復元';
+    notice.title = failure || '端末内保存・JSONバックアップ';
+    if ($('#store-status'))
+      $('#store-status').textContent =
+        failure || (revision === saved ? '端末内に保存済み' : '保存中…');
+  }
+  const mark = (debounce = false) => {
+    revision++;
+    clearTimeout(noteTimer);
+    if (debounce) {
+      status();
+      if (!composingNote) noteTimer = setTimeout(flush, 250);
+    } else flush();
+  };
+  function flush() {
+    clearTimeout(noteTimer);
+    noteTimer = undefined;
+    if (writing) return writing;
+    if (!readable || !db || failure || composingNote || saved === revision) {
+      status();
+      return Promise.resolve();
+    }
+    status();
+    writing = (async () => {
+      while (saved !== revision && !failure && !composingNote) {
+        const n = revision;
+        try {
+          rev = await S.write(db, rev, JSON.stringify(doc));
+          saved = n;
+        } catch (e) {
+          failure =
+            '保存できません。入力はこの画面に残っています。JSONで退避できます。 ' +
+            (e.name === 'QuotaExceededError'
+              ? '容量が不足しています。'
+              : e.message);
+        }
+      }
+    })().finally(() => {
+      writing = null;
+      status();
+      if (!failure && !composingNote && saved !== revision && !noteTimer) flush();
+    });
+    return writing;
+  }
+  function button(text, fn) {
+    const b = element('button', text);
+    b.type = 'button';
+    b.onclick = fn;
+    return b;
+  }
+  function download(json, suffix = '') {
+    const a = document.createElement('a'),
+      url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    a.href = url;
+    a.download = 'TaskPalette-' + D.day(new Date()) + suffix + '.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  function manage(result = '') {
+    candidate = null;
+    show('保存・復元', []);
+    const box = $('#contents');
+    box.replaceChildren();
+    const msg = element('p', '');
+    msg.id = 'store-status';
+    msg.setAttribute('role', 'status');
+    box.append(msg);
+    status();
+    box.append(
+      element(
+        'p',
+        '自分のデータが対象です。見本は保存しません。フォルダやブラウザを変える前にJSONで退避してください。',
+      ),
+    );
+    box.append(
+      button('JSONを書き出す', () => download(JSON.stringify(doc, null, 2))),
+    );
+    if (corrupt)
+      box.append(
+        button('元の保存内容をそのまま退避', async () => {
+          try {
+            const row = await S.read(db);
+            if (row?.revision !== rev) throw Error();
+            download(row.json, '-original');
+          } catch {
+            msg.textContent = '元データを読み取れませんでした。';
+          }
+        }),
+        element(
+          'p',
+          '端末内データを読み込めませんでした。元の保存内容は維持しています。書き出されるのは画面内のデータです。正常なバックアップを選び、確認して置き換えられます。',
+        ),
+      );
+    if (failure && !corrupt)
+      box.append(
+        button('保存を再試行', async () => {
+          try {
+            if (!readable || S.closed(db)) {
+              db = await S.open();
+            }
+            if (!readable) {
+              if (await S.read(db))
+                throw Error(
+                  '既存データがあります。JSON退避後に再読込してください。',
+                );
+              readable = true;
+            }
+            failure = '';
+            if (revision !== saved) D.visit(doc);
+            await flush();
+            manage();
+          } catch (e) {
+            failure = e.message;
+            status();
+          }
+        }),
+      );
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    input.setAttribute('aria-label', '復元するJSON');
+    const preview = element('p', typeof result === 'string' ? result : '');
+    preview.setAttribute('role', 'status');
+    const commit = button('全件を置き換える', async () => {
+      if (!candidate || restoring) return;
+      restoring = true;
+      const target = candidate;
+      candidate = null;
+      commit.disabled = input.disabled = true;
+      try {
+        await flush();
+        if ((!readable || failure) && !corrupt)
+          throw Error(
+            '既存データを安全に確認できません。JSON退避後に再読込してください。',
+          );
+        D.visit(target);
+        rev = await S.write(db, rev, JSON.stringify(target));
+        doc = target;
+        readable = true;
+        corrupt = false;
+        failure = '';
+        saved = ++revision;
+        if (personal()) render();
+        manage('復元しました。');
+      } catch (e) {
+        preview.textContent = '復元しませんでした。 ' + e.message;
+      }
+      restoring = false;
+      input.disabled = false;
+      input.value = '';
+      rollover();
+      status();
+    });
+    let seq = 0;
+    input.onchange = async () => {
+      const token = ++seq;
+      candidate = null;
+      commit.disabled = true;
+      try {
+        const file = input.files[0];
+        if (!file) {
+          preview.textContent = '';
+          return;
+        }
+        const result = D.parse(await file.text());
+        if (token !== seq || !input.isConnected) return;
+        candidate = result;
+        const n = (k) => result.items.filter((x) => x.kind === k).length;
+        preview.textContent =
+          '現在の全データ（メモ・履歴・設定を含む）を置換します。タスク ' +
+          n('task') +
+          '、ルーチン ' +
+          n('routine') +
+          '、予定 ' +
+          n('countdown') +
+          '、メモ ' +
+          result.note.length +
+          '文字、履歴 ' +
+          result.events.length +
+          '件。閉じると取り消します。';
+        commit.disabled = false;
+      } catch {
+        if (token === seq)
+          preview.textContent =
+            '復元しませんでした。JSONの形式・版・参照を確認してください。';
+      }
+    };
+    commit.disabled = true;
+    box.append(element('p', '復元するJSONを選択'), input, preview, commit);
+    // 書込中の閉じる操作で復元直後の編集を失わないようにする。
+    dialog.oncancel = (e) => {
+      if (input.disabled) e.preventDefault();
+    };
+    dialog.querySelector('form').onsubmit = (e) => {
+      if (input.disabled) e.preventDefault();
+    };
+  }
+  // モード切替はデータの置換とは別操作。表示見本での編集は既存どおり揮発。
+  function route(el, prop, fn) {
+    const mock = el[prop];
+    el[prop] = (e) => (personal() ? fn(e) : mock?.call(el, e));
+  }
+  const order = (a, b) => a.order - b.order || a.id.localeCompare(b.id);
+  function render() {
+    if (!personal()) return;
+    const { states, active } = D.replay(doc),
+      items = [...doc.items].sort(order);
+    historyItems = [...active.values()]
+      .filter((e) => e.day === D.day(new Date()))
+      .reverse()
+      .map((e) => e.name);
+    hiddenItems = items
+      .filter((t) => states.get(t.id) === 'hidden')
+      .map((t) => t.name);
+    waitingItems = items
+      .filter(
+        (t) =>
+          t.kind === 'routine' &&
+          ['done', 'waiting'].includes(states.get(t.id)),
+      )
+      .map((t) => t.name);
+    weightTheme = Number(doc.settings.theme === 'piyochiku');
+    privateMode = doc.settings.privateMode;
+    $('#tasks').replaceChildren();
+    $('#routines').replaceChildren();
+    for (const t of items.filter(
+      (t) => t.kind !== 'countdown' && states.get(t.id) === 'active',
+    )) {
+      const list = t.kind === 'task' ? $('#tasks') : $('#routines');
+      appendRow(
+        list,
+        t.name,
+        t.kind === 'task' && t.due ? ['deadline', t.due] : null,
+      );
+      const row = list.lastElementChild;
+      row.dataset.itemId = t.id;
+      if (t.kind === 'task') {
+        row.classList.add('priority-' + t.priority);
+        const dot = element('span', '', 'status-dot status-' + t.progress);
+        dot.title = statuses[t.progress];
+        dot.setAttribute('role', 'img');
+        dot.setAttribute('aria-label', dot.title);
+        row.prepend(dot);
+        if (t.weight !== null) row.querySelector('.name').after(weightIcon(t.weight));
+      }
+      row.querySelector('input').onchange = () => {
+        const nextId = (row.nextElementSibling || row.previousElementSibling)?.dataset.itemId;
+        const now = new Date();
+        D.action(
+          doc,
+          t.id,
+          'complete',
+          now,
+          t.kind === 'routine' ? t.next || now.toISOString() : null,
+        );
+        mark();
+        render();
+        const next = [...list.children].find((entry) => entry.dataset.itemId === nextId);
+        (next?.querySelector('input') || (t.kind === 'task' ? $('#add input') : $('#new-routine'))).focus();
+      };
+    }
+    $('#hidden-list').textContent =
+      '▸ 非表示リスト ' + hiddenItems.length + '件';
+    $('#waiting').textContent = '▸ 待機中 ' + waitingItems.length + '件';
+    const events = items
+      .filter((t) => t.kind === 'countdown')
+      .sort((a, b) => a.date.localeCompare(b.date) || order(a, b));
+    plans = events.map((t) => [
+      t.name,
+      (Date.parse(t.date) - Date.parse(D.day(new Date()))) / 86400000,
+      t.iconId,
+    ]);
+    if (!composingNote && $('textarea').value !== doc.note) $('textarea').value = doc.note;
+    counts();
+    drawPlans();
+  }
+  const editMock = editPlanIcon;
+  editPlanIcon = (index) => {
+    editMock(index);
+    if (!personal() || privateMode) return;
+    const ev = [...doc.items]
+      .filter((t) => t.kind === 'countdown')
+      .sort((a, b) => a.date.localeCompare(b.date) || order(a, b))[index];
+    document.querySelectorAll('.icon-choice').forEach((b, i) => {
+      const mock = b.onclick;
+      b.onclick = () => {
+        ev.iconId = ICONS.events[i].id;
+        ev.updated = new Date().toISOString();
+        mark();
+        mock();
+      };
+    });
+  };
+  $('#mode').onchange = () => {
+    if (personal()) render();
+    else {
+      privateMode = false;
+      weightTheme = 0;
+      reset();
+    }
+  };
+  route($('#add'), 'onsubmit', (e) => {
+    e.preventDefault();
+    const input = $('#add input');
+    if (!input.value.trim()) return;
+    D.create(doc, 'task', input.value.trim());
+    input.value = '';
+    mark();
+    render();
+    input.focus();
+  });
+  route($('#new-routine'), 'onclick', () => {
+    show('ルーチン追加', ['日次で登録します。']);
+    const f = document.createElement('form'),
+      i = document.createElement('input');
+    i.setAttribute('aria-label', 'ルーチン名');
+    f.append(i, element('button', '追加'));
+    $('#contents').append(f);
+    f.onsubmit = (e) => {
+      e.preventDefault();
+      if (!i.value.trim()) return;
+      D.create(doc, 'routine', i.value.trim());
+      mark();
+      render();
+      dialog.close();
+    };
+    i.focus();
+  });
+  const note = $('textarea');
+  function noteChanged() {
+    if (personal() && doc.note !== note.value) {
+      doc.note = note.value;
+      mark(true);
+    }
+  }
+  note.oninput = noteChanged;
+  note.oncompositionstart = () => { if (personal()) composingNote = true; };
+  note.oncompositionend = () => {
+    if (!composingNote) return;
+    composingNote = false;
+    noteChanged();
+    flush();
+  };
+  note.onblur = () => { if (personal()) flush(); };
+  route($('#privacy'), 'onclick', () => {
+    doc.settings.privateMode = !doc.settings.privateMode;
+    mark();
+    render();
+  });
+  route($('#guide'), 'onclick', () => {
+    show('表示設定', ['重さの値は変えず、絵柄だけ切り替えます。']);
+    const s = document.createElement('select');
+    s.setAttribute('aria-label', '重さのテーマ');
+    for (const n of ['スタンダード', 'ぴよちく'])
+      s.append(element('option', n));
+    s.selectedIndex = weightTheme;
+    s.onchange = () => {
+      doc.settings.theme = s.selectedIndex ? 'piyochiku' : 'standard';
+      mark();
+      render();
+    };
+    $('#contents').append(s);
+  });
+  route($('#history'), 'onclick', () => {
+    show('今日の完了', []);
+    const box = $('#contents');
+    box.replaceChildren();
+    const { states, active } = D.replay(doc),
+      latest = new Map();
+    for (const e of active.values()) latest.set(e.target, e.id);
+    for (const e of [...active.values()]
+      .reverse()
+      .filter((e) => e.day === D.day(new Date()))) {
+      const line = element('p', e.name + ' ');
+      if (states.get(e.target) === 'done' && latest.get(e.target) === e.id)
+        line.append(
+          button('取消', () => {
+            D.action(doc, e.target, 'undo');
+            mark();
+            render();
+            dialog.close();
+          }),
+        );
+      box.append(line);
+    }
+    if (!box.childElementCount) box.textContent = '今日の完了はありません。';
+  });
+  notice.onclick = manage;
+  window.addEventListener('beforeunload', (e) => {
+    if (revision !== saved) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
+  async function init() {
+    document.querySelector('main').inert = true;
+    document.querySelector('header').inert = true;
+    try {
+      db = await S.open();
+      const record = await S.read(db);
+      if (record) {
+        rev = record.revision;
+        try {
+          doc = D.parse(record.json);
+        } catch (e) {
+          corrupt = true;
+          throw e;
+        }
+      }
+      readable = true;
+    } catch (e) {
+      failure =
+        '端末内保存を利用できません。既存データは上書きしません。 ' + e.message;
+    }
+    ready = true;
+    if (readable && !failure && D.visit(doc)) mark();
+    render();
+    status();
+    document.querySelector('main').inert = false;
+    document.querySelector('header').inert = false;
+  }
+  function rollover() {
+    if (ready && !restoring && readable && !failure && D.visit(doc)) {
+      mark();
+      if (personal()) render();
+    }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) rollover();
+  });
+  setInterval(rollover, 60000);
+  init();
+})();

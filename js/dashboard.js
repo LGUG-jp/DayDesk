@@ -179,6 +179,7 @@ function showAllPlans() {
 }
 function reset() {
   const mode = $('#mode').selectedIndex;
+  if ($('#mode').value === 'personal') return;
   const sample = (names,n=names.length) => Array.from({length:[n,0,100,n][mode]},(_,i) =>
     [names[i%names.length], '', names[i%names.length]+' '+(i+1), names[i%names.length]+'（日程と参加者の確認・資料の準備）'.repeat(6)][mode]);
   historyItems = sample(['資料を送付','電話を折り返す','会議室を予約','アンケート集計','通知文を作成','日程調整','メール返信','書類を整理']);
@@ -240,4 +241,4 @@ $('#guide').onclick = () => {
   label.append(select);
   $('#contents').append(label);
 };
-reset();
+if ($('#mode').value !== 'personal') reset();
