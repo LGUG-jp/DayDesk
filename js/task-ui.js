@@ -6,6 +6,10 @@ function taskControls({getDoc, commit, button}) {
     (row?.querySelector(selector) || $('#add input')).focus();
   };
   const finish = (id, selector) => { dialog.close(); commit(); focusRow(id, selector); };
+  function activeTask(id) {
+    const doc=getDoc(), t=doc.items.find(t=>t.id===id && t.kind==='task' && !t.deletedAt);
+    return t && PaletteData.replay(doc).states.get(id)==='active' ? {doc,t} : null;
+  }
   function contents(title) {
     show(title, []);
     const box = $('#contents');
@@ -13,14 +17,16 @@ function taskControls({getDoc, commit, button}) {
     return box;
   }
   function choose(t, key) {
+    const id=t.id, selector=key==='progress'?'.task-progress':'.task-weight';
     const box = contents(key==='progress'?'進捗状況':'タスクの重さ');
     const labels=key==='progress'?statuses:[...weights,'未設定'];
     labels.forEach((label,i)=>{
       const value=i===4?null:i;
       const b=button(label,()=>{
-        if(t[key]===value) { dialog.close(); return; }
-        t[key]=value; t.updated=new Date().toISOString();
-        finish(t.id,key==='progress'?'.task-progress':'.task-weight');
+        const live=activeTask(id)?.t;
+        if(!live || live[key]===value) { dialog.close(); focusRow(id,selector); return; }
+        live[key]=value; live.updated=new Date().toISOString();
+        finish(id,selector);
       });
       b.setAttribute('aria-pressed',String(t[key]===value));
       if(key==='weight' && value!==null) b.prepend(weightIcon(value));
@@ -35,21 +41,41 @@ function taskControls({getDoc, commit, button}) {
       const label=element('label',caption), input=document.createElement('input');
       input.type=type; input.value=value; label.append(input); form.append(label); return input;
     };
-    const name=field('タスク名','text',t.name), due=field('締め切り（任意）','date',t.due||'');
+    const id=t.id, oldName=t.name.trim(), oldDue=t.due;
+    const name=field('タスク名','text',t.name), due=field('締め切り（任意）','date',oldDue||'');
     name.required=true;
     const save=element('button','保存'); form.append(save);
     form.onsubmit=e=>{
       e.preventDefault();
-      if(!name.value.trim()){name.focus();return;}
-      t.name=name.value.trim();t.due=due.value||null;t.updated=new Date().toISOString();finish(t.id);
+      const newName=name.value.trim(), newDue=due.value||null;
+      if(!newName){name.focus();return;}
+      const live=activeTask(id)?.t;
+      const changeName=live && newName!==oldName && newName!==live.name;
+      const changeDue=live && newDue!==oldDue && newDue!==live.due;
+      if(!changeName && !changeDue){dialog.close();focusRow(id);return;}
+      // A replaced document can contain different values in fields we did not edit.
+      if(changeName) live.name=newName;
+      if(changeDue) live.due=newDue;
+      live.updated=new Date().toISOString();
+      finish(id);
     };
     const actions=element('div','','task-actions');
     actions.append(button('今日はしない',()=>{
-      PaletteData.action(getDoc(),t.id,'hide');finish(t.id);
+      const live=activeTask(id);
+      if(!live){dialog.close();return;}
+      PaletteData.action(live.doc,id,'hide');finish(id);
     }), button('削除…',()=>{
+      const live=activeTask(id);
+      if(!live){dialog.close();return;}
       const confirm=contents('タスクを削除しますか？');
-      confirm.append(element('p',t.name),button('キャンセル',()=>edit(t)),button('削除する',()=>{
-        PaletteTasks.remove(getDoc(),t);finish(t.id);
+      confirm.append(element('p',live.t.name),button('キャンセル',()=>{
+        const current=activeTask(id);
+        if(current) edit(current.t);
+        else dialog.close();
+      }),button('削除する',()=>{
+        const current=activeTask(id);
+        if(!current){dialog.close();return;}
+        PaletteTasks.remove(current.doc,current.t);finish(id);
       }));
       confirm.querySelector('button').focus();
     }));
@@ -89,14 +115,19 @@ function taskControls({getDoc, commit, button}) {
     row.prepend(grip,progress);label.after(weight);
   }
   let dragged=null, frame=0, pointerY=null, before=null, marker=null;
+  let guidedY=null, guidedScroll=null;
   function clearGuide(){
     marker?.classList.remove('drop-before','drop-after');marker=null;before=null;
+    guidedY=null;guidedScroll=null;
   }
   function stop(){
     cancelAnimationFrame(frame);frame=0;dragged=null;pointerY=null;clearGuide();
   }
-  function guide(){
+  function guide(force=false){
+    const scrollTop=list.scrollTop;
+    if(!force && guidedY===pointerY && guidedScroll===scrollTop && (!marker || marker.isConnected)) return;
     clearGuide();
+    guidedY=pointerY;guidedScroll=scrollTop;
     const peers=[...list.children].filter(r=>r.dataset.itemId!==dragged);
     const target=peers.find(r=>{const b=r.getBoundingClientRect();return pointerY<b.top+b.height/2;});
     marker=target||peers.at(-1);before=target?.dataset.itemId||null;
@@ -120,7 +151,7 @@ function taskControls({getDoc, commit, button}) {
   });
   list.addEventListener('drop',e=>{
     if(!dragged)return;
-    e.preventDefault();pointerY=e.clientY;guide();
+    e.preventDefault();pointerY=e.clientY;guide(true);
     const id=dragged, others=PaletteTasks.active(getDoc()).filter(t=>t.id!==id);
     const pos=before?others.findIndex(t=>t.id===before):others.length;
     stop();
@@ -133,7 +164,8 @@ function taskControls({getDoc, commit, button}) {
       if(t.kind!=='task'||t.deletedAt||states.get(t.id)!=='hidden')continue;
       const p=element('p','','hidden-task');
       p.append(element('span',t.name),button('今日に戻す',()=>{
-        PaletteData.action(doc,t.id,'return');commit();hidden();box.querySelector('button')?.focus();
+        if(PaletteTasks.returnTask(getDoc(),t.id)) commit();
+        hidden();box.querySelector('button')?.focus();
       }));box.append(p);
     }
     if(!box.childElementCount)box.textContent='非表示のタスクはありません。';

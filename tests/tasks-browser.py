@@ -70,6 +70,16 @@ def run(ctx):
     p.mouse.move(x+60,area['y']+area['height']-2,steps=12)
     p.wait_for_function("document.querySelector('#tasks').scrollTop>30")
     p.wait_for_function("(()=>{const e=document.querySelector('#tasks');return e.scrollHeight-e.clientHeight-e.scrollTop<3})()",timeout=18000)
+    p.evaluate('''() => {
+      const list=document.querySelector('#tasks'), rect=Element.prototype.getBoundingClientRect;
+      window.idleRowMeasurements=0;
+      for (const row of list.children) row.getBoundingClientRect=()=>{
+        window.idleRowMeasurements++;return rect.call(row);
+      };
+    }''')
+    p.wait_for_timeout(140)
+    measurements=p.evaluate('window.idleRowMeasurements')
+    assert measurements==0, f'{measurements} row measurements while drag was stationary at the scroll limit'
     p.mouse.move(x+61,area['y']+area['height']-1);p.mouse.up()
     saved();p.reload();p.wait_for_function("document.querySelectorAll('#tasks .entry').length===105")
     assert p.locator('#tasks .entry').last.get_attribute('data-item-id')==first
@@ -108,6 +118,97 @@ def run(ctx):
     assert p.locator('#tasks .name').last.inner_text()=='未保存の入力'
     assert not errors,errors
     print('PASS file: CRUD, IME events, status/weight, hide/restore, completion/undo, 105 rows, scrolling DnD, keyboard, JSON, 2 viewports')
+
+def review_regressions(ctx, url):
+    p=ctx.new_page()
+    p.set_default_timeout(6000)
+    errors=[]
+    p.on('pageerror',lambda e:errors.append(str(e)))
+    p.add_init_script("""{
+      const interval=window.setInterval;
+      window.setInterval=(f,ms,...args)=>{
+        if(ms===60000) window.runMinuteCheck=f;
+        return interval(f,ms,...args);
+      };
+    }""")
+    p.goto(url)
+    ready=lambda: p.wait_for_function("document.querySelector('#storage').textContent==='保存・復元'")
+    close=lambda: p.locator('dialog form[method=dialog] button').click()
+    ready()
+    for name in ('架空A','架空B','架空C'):
+        p.locator('#add input').fill(name);p.locator('#add input').press('Enter')
+    ready()
+    instrument="""() => {
+      window.writes=window.scans=window.resumes=0;
+      const write=PaletteStore.write, replay=PaletteData.replay, resume=PaletteTasks.resume;
+      PaletteStore.write=(...args)=>{window.writes++;return write(...args);};
+      PaletteData.replay=(...args)=>{window.scans++;return replay(...args);};
+      PaletteTasks.resume=(...args)=>{window.resumes++;return resume(...args);};
+    }"""
+    p.evaluate(instrument)
+    p.evaluate("""() => {
+      window.dispatchEvent(new Event('focus'));window.dispatchEvent(new Event('pageshow'));
+      document.dispatchEvent(new Event('visibilitychange'));window.runMinuteCheck();
+    }""")
+    assert p.evaluate('[window.writes,window.scans,window.resumes]')==[0,0,0], 'same-day checks scanned history'
+    row=p.locator('#tasks .entry').first
+    row.locator('.name').click()
+    p.get_by_role('button',name='保存',exact=True).click()
+    ready()
+    assert p.evaluate('window.writes')==0, 'no-op edit wrote a new version'
+    # Capture handlers from the rendered document, then replace it through the real restore UI.
+    row.locator('.task-progress').click()
+    p.get_by_role('button',name='回答待ち',exact=True).evaluate('(b)=>{window.applyOldProgress=b.onclick;}')
+    close()
+    row.locator('.name').click()
+    p.get_by_role('dialog').get_by_label('タスク名').fill('架空 A 改')
+    p.locator('form.task-editor').evaluate('f=>{window.applyOldName=f.onsubmit;}')
+    close()
+    p.locator('#storage').click()
+    with p.expect_download() as dl: p.get_by_role('button',name='JSONを書き出す').click()
+    raw=Path(dl.value.path()).read_text()
+    fixture=p.evaluate("""raw=>{
+      const doc=PaletteData.parse(raw);
+      doc.items[0].due='2028-02-29';
+      PaletteData.action(doc,doc.items[1].id,'hide',new Date('2000-01-01T12:00:00'));
+      PaletteData.action(doc,doc.items[2].id,'hide');
+      return JSON.stringify(doc);
+    }""",raw)
+    p.get_by_label('復元するJSON').set_input_files(dict(name='review.json',mimeType='application/json',buffer=fixture.encode()))
+    p.get_by_role('button',name='全件を置き換える').click()
+    p.get_by_text('復元しました。',exact=True).wait_for()
+    close();ready()
+    p.wait_for_function("document.querySelectorAll('#tasks .entry').length===2")
+    assert p.locator('#tasks .name').all_inner_texts()==['架空A','架空B'], 'same-day restore did not resume prior-day task'
+    p.evaluate("window.applyOldProgress(); window.applyOldName(new Event('submit')); void 0")
+    ready()
+    assert row.locator('.name').inner_text()=='架空 A 改'
+    assert '回答待ち' in row.locator('.task-progress').get_attribute('title')
+    row.locator('.name').click()
+    assert p.get_by_label('締め切り（任意）').input_value()=='2028-02-29', 'untouched due date from restored doc was overwritten'
+    close()
+    row.locator('input').click();ready()
+    writes=p.evaluate('window.writes')
+    p.evaluate("window.applyOldProgress(); window.applyOldName(new Event('submit')); void 0")
+    ready()
+    assert p.evaluate('window.writes')==writes, 'stale handlers while task is inactive must not write'
+    assert p.locator('#tasks .name').all_inner_texts()==['架空B']
+    p.locator('#storage').click()
+    fresh=p.evaluate('JSON.stringify(PaletteData.empty())')
+    p.get_by_label('復元するJSON').set_input_files(dict(name='empty.json',mimeType='application/json',buffer=fresh.encode()))
+    p.get_by_role('button',name='全件を置き換える').click()
+    p.get_by_text('復元しました。',exact=True).wait_for();close();ready()
+    writes=p.evaluate('window.writes')
+    p.evaluate("window.applyOldProgress(); window.applyOldName(new Event('submit')); void 0")
+    assert p.evaluate('window.writes')==writes, 'stale handlers for a removed ID must not write'
+    assert p.locator('#tasks .name').count()==0
+    assert not errors,errors
+    p.close()
+    print('PASS review: same-day scans/writes=0, same-day JSON restore, stale dialog identity, inactive/no-op writes=0')
+
 with TemporaryDirectory() as profile,sync_playwright() as w:
     ctx=w.chromium.launch_persistent_context(profile,executable_path=os.environ.get('CHROMIUM_PATH') or None,args=['--no-sandbox','--disable-dev-shm-usage','--disable-gpu'])
     run(ctx);ctx.close()
+    with TemporaryDirectory() as review_profile:
+        ctx=w.chromium.launch_persistent_context(review_profile,executable_path=os.environ.get('CHROMIUM_PATH') or None,args=['--no-sandbox','--disable-dev-shm-usage','--disable-gpu'])
+        review_regressions(ctx, Path('index.html').resolve().as_uri());ctx.close()

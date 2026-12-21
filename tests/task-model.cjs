@@ -30,3 +30,33 @@ test('hidden tasks return once on next local day; deleted tasks never return',()
   D.action(d,a.id,'complete');assert.equal(D.completed(d).length,1);D.action(d,a.id,'undo');
   assert.deepEqual(T.active(D.parse(JSON.stringify(d))),[a]);assert.equal(D.completed(d).length,0);
 });
+
+test('hidden tasks keep their place and distinct orders on manual or automatic return',()=>{
+  for(const automatic of [false,true]){
+    let d=D.empty();
+    const [a,b,c,d4,e]=Array.from('ABCDE',name=>D.create(d,'task',name,time('2027-01-01')));
+    D.action(d,c.id,'hide',time('2027-01-01'));
+    assert.equal(T.move(d,e.id,0,time('2027-01-01')),true);
+    assert.deepEqual(T.active(d).map(t=>t.name),['E','A','B','D']);
+    assert.equal(new Set(d.items.map(t=>t.order)).size,5);
+    d=D.parse(JSON.stringify(d));
+    if(automatic) assert.equal(T.resume(d,time('2027-01-02')),true);
+    else assert.equal(T.returnTask(d,c.id,time('2027-01-01')),true);
+    assert.deepEqual(T.active(d).map(t=>t.id),[e.id,a.id,b.id,c.id,d4.id]);
+  }
+});
+test('legacy duplicate ranks normalize deterministically on return without touching tombstones',()=>{
+  for(const automatic of [false,true]){
+    let d=D.empty();
+    const [a,b,c,e]=Array.from('ABCD',name=>D.create(d,'task',name,time('2027-01-01')));
+    D.action(d,b.id,'hide',time('2027-01-01'));
+    T.remove(d,c,time('2027-01-01'));
+    b.order=a.order;
+    d=D.parse(JSON.stringify(d));
+    const expected=[a,b,e].sort((x,y)=>x.order-y.order||x.id.localeCompare(y.id)).map(t=>t.id);
+    assert.equal(automatic?T.resume(d,time('2027-01-02')):T.returnTask(d,b.id,time('2027-01-02')),true);
+    assert.deepEqual(T.active(d).map(t=>t.id),expected);
+    assert.deepEqual(T.active(d).map(t=>t.order),[0,1,2]);
+    assert.equal(d.items.find(t=>t.id===c.id).updated,c.updated);
+  }
+});

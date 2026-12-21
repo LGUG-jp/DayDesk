@@ -426,7 +426,7 @@
       e.returnValue = '';
     }
   });
-  let displayedDay;
+  let displayedDay, checkedDay, checkedDoc;
   async function init() {
     document.querySelector('main').inert = true;
     document.querySelector('header').inert = true;
@@ -455,9 +455,12 @@
     document.querySelector('header').inert = false;
   }
   function updateDay() {
-    const day = D.day(new Date());
-    const restored = PaletteTasks.resume(doc);
-    if (D.visit(doc) || restored) mark();
+    const now = new Date(), day = D.day(now);
+    if (day === checkedDay && doc === checkedDoc) return false;
+    const restored = PaletteTasks.resume(doc, now);
+    if (D.visit(doc, now) || restored) mark();
+    checkedDay = day;
+    checkedDoc = doc;
     const refresh = displayedDay !== day || restored;
     displayedDay = day;
     return refresh;
