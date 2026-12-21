@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DayDesk ｜ 手帳の部品見本</title>
+<link rel="stylesheet" href="../../css/theme.css">
+<style>
+/* 原案の装飾を見本に限って仮配置。正式素材は #4 で差し替える。 */
+.art { background: url(daydesk-mock.png) no-repeat; display:block; pointer-events:none; mix-blend-mode:multiply; flex:none }
+.art { mask-image: radial-gradient(ellipse closest-side,black 78%,transparent 132%) }
+.chick { clip-path:polygon(0 12%,40% 0,100% 0,100% 100%,0 100%) }
+@media(max-height:800px){.books{display:none}:root{--pad:14px}.stack{gap:8px}.bar{margin:8px 0}header{padding-block:0}.note textarea{height:72px}}
+.sun { width:150px; height:66px; background-position:-4px -4px }
+.chick { width:152px; height:139px; background-position:-1352px -152px }
+.books { width:264px; height:100px; background-position:-257px -809px; margin:auto 0 0 auto }
+.leaves { width:164px; height:86px; background-position:-372px -100px; position:absolute; top:4px; right:7px }
+header, .bar, .count, form { display:flex; align-items:center; gap:12px }
+header { padding:6px 2%; border-bottom:2px solid #97a45b; font-weight:bold }
+header strong { font-size:2rem }
+time { border-left:1px solid var(--olive); padding-left:24px; margin-left:14px; font-size:var(--title) }
+header button { margin-left:auto }
+main { padding:0 2% 24px; max-width:1700px; margin:auto }
+.bar { margin:18px 0; flex-wrap:wrap }
+h1 { font-size:var(--body); margin:0 auto 0 0 }
+button, small, footer { font-size:var(--small) }
+button[aria-pressed=true]::before { content:"✓ " }
+.grid { display:grid; grid-template-columns: 1.14fr 1fr 1fr; gap:16px }
+.stack, .column { display:flex; flex-direction:column; gap:14px; position:relative }
+.stack { min-width:0 }
+form input { width:100%; min-width:0 }
+form button { flex:none }
+details { margin-top:auto }
+details p { margin:8px }
+h3 { font-size:1rem; color:#50611f; margin:0; padding:4px 14px; border-radius:24px; background:#edf0cc; width:fit-content }
+.done { border-color:var(--orange) }
+.done h2 { margin-bottom:0 }
+.count { justify-content:space-around; flex-wrap:wrap }
+output { font-weight:bold; font-size:4rem; color:var(--rust) }
+output small { font-size:1.6rem; color:var(--ink) }
+footer { margin:18px 0; color:#525a41 }
+dialog { color:inherit; background:var(--paper); border:1px solid var(--olive); border-radius:var(--radius) }
+dialog::backdrop { background:#21331c55 }
+@media(max-width:1250px){.leaves{display:none}.grid{grid-template-columns:1fr 1fr}.stack{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr}}
+</style>
+<header><i class="art sun"></i><strong>DayDesk</strong><time datetime="2026-12-21T19:08">12月21日（月）　19:08</time><button id="settings">⚙ 設定</button></header>
+<main>
+<div class="bar">
+<h1>手帳の部品見本　<small>期限の見え方</small></h1>
+<small>操作状態</small>
+<button aria-pressed="true">通常</button><button aria-pressed="false">選択</button><button aria-pressed="false">フォーカス</button><button aria-pressed="false">無効</button>
+</div>
+<div class="grid">
+<section class="panel column">
+<i class="art leaves"></i><h2>今日のタスク</h2>
+<form><input type="text" aria-label="タスク名" placeholder="タスクを入力"><button>＋ 追加</button></form>
+<div id="tasks">
+<label class="entry"><input type="checkbox"><span class="name">説明資料を作る</span><span class="badge deadline today">本日まで<b>！</b></span></label>
+<label class="entry"><input type="checkbox"><span class="name">会議の出欠を回答</span><span class="badge deadline near">明日まで</span></label>
+<label class="entry"><input type="checkbox"><span class="name">旅行のしおりを作る</span><span class="badge deadline soon">あと <strong>3</strong> 日</span></label>
+<label class="entry"><input type="checkbox"><span class="name">定期券を更新する</span><span class="badge deadline later">あと <strong>14</strong> 日</span></label>
+<label class="entry"><input type="checkbox"><span class="name">図書館に本を返す</span></label>
+</div>
+<details><summary>非表示リスト<span class="badge">1件</span></summary><p>週末の買い物</p></details>
+<i class="art books"></i>
+</section>
+<section class="panel column">
+<h2>ルーチン</h2><h3>やること</h3>
+<div>
+<label class="entry"><input type="checkbox"><span class="name">月次レポートの作成</span><span class="badge">毎月21日</span></label>
+<label class="entry"><input type="checkbox"><span class="name">週間予定の確認</span><span class="badge">毎週月曜</span></label>
+<label class="entry"><input type="checkbox"><span class="name">メール確認</span><span class="badge">毎日</span></label>
+<label class="entry"><input type="checkbox"><span class="name">デスクの整理</span><span class="badge">毎日</span></label>
+</div>
+<details><summary>待機中<span class="badge">2件</span></summary><p>書類の整理　毎週金曜</p><p>実績集計　月末</p></details>
+</section>
+<div class="stack">
+<section class="panel done"><h2>今日の完了</h2><div class="count"><output>8<small> 件</small></output><i class="art chick"></i><button id="more">詳細 ›</button></div></section>
+<section class="panel note"><h2>メモ</h2><textarea rows="3" aria-label="メモ">水曜の会議は第2会議室
+帰りにコーヒー豆</textarea></section>
+<section class="panel"><h2>カウントダウン</h2><div class="entry">温泉旅行<span class="badge">あと 5 日</span></div></section>
+</div>
+</div>
+<footer>期限の配色案　8日以上は青、2〜7日は黄、前日と当日は赤。日付と件数は固定の見本です。変更は再読み込みで元に戻ります。</footer>
+</main>
+<dialog aria-labelledby="caption"><h2 id="caption"></h2><p>ボタンとダイアログの表示見本です。</p><form method="dialog"><button>閉じる</button></form></dialog>
+<script>
+const grid = document.querySelector('.grid');
+const field = grid.querySelector('input');
+const modes = document.querySelectorAll('.bar button');
+const tasks = document.querySelector('#tasks');
+function setMode(index) {
+  modes.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
+  grid.querySelectorAll('input,button,textarea').forEach(el => el.disabled = index === 3);
+  grid.querySelectorAll('details').forEach(el => {
+    el.inert = index === 3;
+    el.classList.toggle('inactive', el.inert);
+    el.open = index === 1;
+  });
+  grid.querySelectorAll('.entry input').forEach(el => el.checked = index === 1);
+  if (index === 2) field.focus({focusVisible:true});
+  field.classList.toggle('show-focus', index === 2);
+}
+field.onblur = () => field.classList.remove('show-focus');
+modes.forEach((button, i) => button.onclick = () => setMode(i));
+grid.querySelector('form').onsubmit = event => {
+  event.preventDefault();
+  if (!field.value.trim()) return;
+  const row = tasks.lastElementChild.cloneNode(true);
+  row.querySelector('.name').textContent = field.value.trim();
+  row.querySelector('input').checked = false;
+  tasks.append(row);
+  field.value = '';
+  field.focus();
+};
+const dialog = document.querySelector('dialog');
+document.querySelectorAll('#settings,#more').forEach(button => button.onclick = () => {
+  dialog.querySelector('h2').textContent = button.id === 'more' ? '今日の完了' : '設定';
+  dialog.showModal();
+});
+</script>
+</html>
