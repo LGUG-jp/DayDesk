@@ -6,7 +6,7 @@
 body { height:100dvh; display:grid; grid-template-rows:auto minmax(0,1fr) }
 header, .line, form, .done { display:flex; align-items:center; gap:12px }
 header { border-bottom:2px solid #9ca85c; padding:4px 1.5%; font-weight:bold }
-header strong { font-size:1.9rem }
+header .brand { height:clamp(46px, 6.5vh, 60px); width:auto }
 time { font-size:var(--title); font-variant-numeric:tabular-nums }
 #date { border-left:1px solid var(--olive); padding-left:20px; margin-left:8px }
 header label, .line button:last-child, .line form { margin-left:auto }
