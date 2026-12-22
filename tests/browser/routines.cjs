@@ -1,0 +1,252 @@
+// Offline UI acceptance. Optional: SCREENSHOT=docs/qa/routines.png CHROMIUM_PATH=... node tests/browser/routines.cjs
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { chromium } = require('playwright');
+
+const ROOT = pathToFileURL(path.resolve(__dirname, '../../index.html')).href;
+
+async function main() {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH || undefined,
+    args: ['--no-sandbox', '--disable-dev-shm-usage'],
+  });
+  try {
+    const ctx = await browser.newContext({
+      viewport: { width: 1920, height: 1080 },
+      timezoneId: 'Asia/Tokyo',
+      locale: 'ja-JP',
+      offline: true,
+    });
+    const p = await ctx.newPage();
+    p.setDefaultTimeout(5000);
+    const errors = [];
+    const net = [];
+    p.on('pageerror', (e) => errors.push(String(e)));
+    p.on('request', (r) => {
+      if (/^https?:\/\//.test(r.url())) net.push(r.url());
+    });
+
+    // 2026-12-22 is a Tuesday.
+    await p.clock.install({ time: new Date('2026-12-22T08:28:00+09:00') });
+    await p.clock.pauseAt(new Date('2026-12-22T08:29:00+09:00'));
+    await p.goto(ROOT);
+
+    const stable = () => p.waitForFunction(
+      "!document.querySelector('main').inert && document.querySelector('#storage').textContent==='保存・復元'",
+      undefined,
+      { polling: 50 },
+    );
+    const click = (label) => p.getByRole('button', { name: label, exact: true }).click();
+    const close = () => p.locator('dialog form[method=dialog] button').click();
+    const get = (title) => p.getByLabel(title, { exact: true });
+
+    async function make(label, cycle, when) {
+      await p.locator('#new-routine').click();
+      await get('ルーチン名').fill(label);
+      await get('周期').selectOption(cycle);
+      assert.equal(await get('出現時刻').isVisible(), cycle === 'daily');
+      if (cycle === 'daily' && when) await get('出現時刻').fill(when);
+      if (cycle === 'weekly') {
+        await click('追加');
+        assert(await p.locator('dialog').isVisible());
+        await get('火').check();
+        await get('金').check();
+      }
+      if (['annual', 'semiannual', 'quarterly'].includes(cycle)) {
+        await get('起点月・指定月').selectOption('12');
+      }
+      if (['annual', 'semiannual', 'quarterly', 'monthly'].includes(cycle)) {
+        await get('指定日').selectOption('22');
+      }
+      await click('追加');
+      await stable();
+      assert.equal(await p.locator('dialog').isVisible(), false);
+    }
+
+    const names = () => p.locator('#routines .name').allTextContents();
+    const geometry = () => p.locator('main .panel').evaluateAll(
+      (es) => es.map((e) => [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight]),
+    );
+
+    async function backup() {
+      await p.locator('#storage').click();
+      const [download] = await Promise.all([p.waitForEvent('download'), click('JSONを書き出す')]);
+      const data = JSON.parse(await fs.readFile(await download.path(), 'utf8'));
+      await close();
+      return data;
+    }
+
+    async function restore(data) {
+      await p.locator('#storage').click();
+      await p.getByLabel('復元するJSON').setInputFiles({
+        name: 'synthetic.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify(data), 'utf8'),
+      });
+      await click('全件を置き換える');
+      await p.getByText('復元しました。', { exact: true }).waitFor();
+      await close();
+      await stable();
+    }
+
+    await stable();
+    const original = await geometry();
+    for (const [label, cycle] of [
+      ['机を整える', 'daily'],
+      ['図書リストを確認', 'weekly'],
+      ['月末資料の準備', 'monthly'],
+      ['季節の展示を考える', 'quarterly'],
+      ['備品を点検', 'semiannual'],
+      ['年間カレンダーを作る', 'annual'],
+    ]) {
+      await make(label, cycle);
+    }
+    assert.deepEqual(await names(), [
+      '年間カレンダーを作る', '備品を点検', '季節の展示を考える',
+      '月末資料の準備', '図書リストを確認', '机を整える',
+    ]);
+    const colors = await p.locator('#routines .entry').evaluateAll(
+      (es) => es.map((e) => getComputedStyle(e).backgroundColor),
+    );
+    assert.equal(new Set(colors).size, 5);
+    await make('朝のチェック', 'daily', '08:30');
+    await p.locator('#waiting').click();
+    assert((await p.locator('#routine-waiting').innerText()).includes('08:30'));
+    assert.deepEqual(await geometry(), original);
+    await p.clock.fastForward(60000);
+    assert((await names()).includes('朝のチェック'));
+
+    const grip = p.locator('#routines .task-grip').first();
+    await grip.press('ArrowDown');
+    const order = await names();
+    assert.equal(order[0], '備品を点検');
+    await stable();
+    await p.reload();
+    await stable();
+    assert.deepEqual(await names(), order);
+
+    // Actual native pointer drag between different frequencies.
+    const source = p.locator('#routines .task-grip').nth(1);
+    const target = p.locator('#routines .entry').nth(3);
+    await source.dragTo(target, { targetPosition: { x: 50, y: 3 } });
+    assert.notDeepEqual(await names(), order);
+    await p.locator('#routines .entry').filter({ hasText: '朝のチェック' }).locator('input').click();
+    await stable();
+    await p.reload();
+    await stable();
+    assert(!(await names()).includes('朝のチェック'));
+    assert.equal(await p.locator('output').innerText(), '1');
+    await p.locator('#waiting').click();
+    assert((await p.locator('#routine-waiting').innerText()).includes('完了済み'));
+    await p.locator('#history').click();
+    await click('取消');
+    assert((await names()).includes('朝のチェック'));
+    assert.equal(await p.locator('output').innerText(), '0');
+    await p.locator('#routines .name').filter({ hasText: '朝のチェック' }).click();
+    await click('今回はしない');
+    assert((await p.locator('#routine-waiting').innerText()).includes('今回はしない'));
+    await p.locator('#routine-waiting .routine-wait-row').filter({ hasText: '朝のチェック' }).getByText('今すぐ復活').click();
+    assert((await names()).includes('朝のチェック'));
+    assert.equal(await p.locator('output').innerText(), '0');
+    await p.locator('#routines .name').filter({ hasText: '朝のチェック' }).click();
+    await get('ルーチン名').fill('朝のチェック（変更）');
+    await click('保存');
+    await p.locator('#routines .name').filter({ hasText: '朝のチェック（変更）' }).click();
+    await click('削除…');
+    await click('キャンセル');
+    assert.equal(await get('ルーチン名').inputValue(), '朝のチェック（変更）');
+    await close();
+    await p.locator('#routines .entry').filter({ hasText: '朝のチェック（変更）' }).locator('input').click();
+    await stable();
+    const data = await backup();
+    await restore(data);
+    assert(!(await names()).includes('朝のチェック（変更）'));
+    assert.equal(await p.locator('output').innerText(), '1');
+
+    // Store 100 extra waiting items through the same validated JSON restore pathway.
+    const bulk = await p.evaluate((data) => {
+      for (let i = 0; i < 100; i++) {
+        PaletteRoutines.add(data, '架空の待機 ' + i, { ...PaletteCalendar.defaults(), time: '23:59' });
+      }
+      return data;
+    }, data);
+    await restore(bulk);
+    assert.equal(await p.locator('#routine-waiting .routine-wait-row').count(), 101);
+    assert.deepEqual(await geometry(), original);
+    assert(await p.locator('#routine-waiting').evaluate((e) => e.scrollHeight > e.clientHeight));
+    await restore(data);
+    const dest = process.env.SCREENSHOT;
+    if (dest) {
+      await fs.mkdir(path.dirname(dest), { recursive: true });
+      await p.screenshot({ path: dest });
+    }
+    await p.clock.fastForward(24 * 60 * 60 * 1000);
+    await p.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+    assert.equal((await names())[0], '年間カレンダーを作る');
+
+    // Capacity failure leaves memory editable and safe JSON export, previous on-disk doc untouched.
+    await stable();
+    const before = await backup();
+    await p.evaluate(() => {
+      PaletteStore.write = async () => { throw new DOMException('full', 'QuotaExceededError'); };
+    });
+    await p.locator('#new-routine').click();
+    await get('ルーチン名').fill('未保存の架空ルーチン');
+    await click('追加');
+    await p.getByText('未保存・対処', { exact: true }).waitFor();
+    assert((await names()).includes('未保存の架空ルーチン'));
+    assert.equal((await backup()).items.length, before.items.length + 1);
+    await p.reload();
+    await stable();
+    assert(!(await names()).includes('未保存の架空ルーチン'));
+
+    // Out-of-range flag in the real editor; undo/skip are not treated as predictions.
+    await p.clock.setSystemTime(new Date('2029-01-01T10:00:00+09:00'));
+    await p.locator('#new-routine').click();
+    await get('休日の場合').selectOption('before');
+    assert((await p.locator('.routine-editor .preview').innerText()).includes('祝日調整未確定'));
+    await close();
+    await p.locator('#guide').click();
+    assert((await p.locator('#contents').innerText()).includes('1067件'));
+    await close();
+
+    // A user can do a future annual early, then change to daily without hiding months of work.
+    const item = '架空：周期を変更';
+    await p.locator('#new-routine').click();
+    await get('ルーチン名').fill(item);
+    await get('周期').selectOption('annual');
+    await get('起点月・指定月').selectOption('4');
+    await get('指定日').selectOption('1');
+    await click('追加');
+    await stable();
+    if (await p.locator('#waiting').getAttribute('aria-expanded') !== 'true') {
+      await p.locator('#waiting').click();
+    }
+    const waiting = p.locator('#routine-waiting .routine-wait-row').filter({ hasText: item });
+    await waiting.getByText('今すぐ復活').click();
+    await p.getByLabel(item + 'を完了').click();
+    await stable();
+    await waiting.getByRole('button', { name: item, exact: true }).click();
+    await get('周期').selectOption('daily');
+    assert((await p.locator('.routine-editor .preview').innerText()).includes('2029-01-01'));
+    await click('保存');
+    await stable();
+    await p.reload();
+    await stable();
+    assert((await names()).includes(item));
+    assert.deepEqual({ net, errors }, { net: [], errors: [] });
+    console.log('PASS', browser.version(), 'offline UI: six cycles/five colors, exact release, DnD/keyboard, restore/skip/undo, waiting 101, quota failure, range warning, zero network requests');
+    await ctx.close();
+  } finally {
+    await browser.close();
+  }
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

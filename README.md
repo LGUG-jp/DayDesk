@@ -21,3 +21,13 @@
 ### 付箋メモ
 黄色い付箋をプレーンテキストで直接編集でき、改行・空行を保ったまま短い待ち時間で自動保存します（フォーカス移動やタブ切替時にも反映）。書式付きの文章を貼り付けた場合はプレーンテキストとして取り込みます。
 長文や長いURLはメモ内だけで折り返し・スクロールし、入力中に時刻更新やルーチン出現・日付変更が起きてもカーソル位置と内容を維持します。保存拒否や容量不足時も本文は画面に残ってコピーでき、復旧後に「保存を再試行」またはJSON退避で保存できます。
+
+## 開発・保守用の検証
+
+アプリの利用にはインストールやビルドは不要です。展開した `index.html` を直接開けます。以下は**開発者だけ**がリポジトリ直下で実行する手順です。Node.js 22以上（公式のフルICU版）を使用します。
+
+- **単体テスト**：`npm test`。ブラウザーや npm パッケージのインストールは不要です。
+- **ブラウザーQA**：`npm ci` でロック済みの開発依存を入れ、`npx playwright install chromium` でブラウザーを用意してから `npm run test:browser` を実行します。保存QAではローカルのHTTP/HTTPSを使用するため、ループバック通信を許可し、テスト証明書生成用の `openssl` をPATHに通してください。個人のブラウザープロファイルは使いません。
+- **既存のブラウザーを使う場合**：Chromium系の実行ファイルを `CHROMIUM_PATH` に指定すると、ブラウザーのダウンロードは不要です。PowerShellの例：`$env:CHROMIUM_PATH = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'`。
+- **個別に実行**：`node tests/browser/storage.cjs`（保存・復元）、`node tests/browser/tasks.cjs`（今日のタスク）、`node tests/browser/routines.cjs`（ルーチン）、`node tests/browser/note.cjs`（付箋メモ）。ルーチンと付箋のスクリーンショットは各テストで `SCREENSHOT` に出力先を指定します。
+- **祝日CSVの更新**：[原典と更新コマンド](docs/holidays.md)。同梱データは保守時にだけ更新し、アプリ実行中は外部に問い合わせません。

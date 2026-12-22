@@ -1,0 +1,14 @@
+{
+  "name": "taskpalette-dev",
+  "version": "0.0.0",
+  "private": true,
+  "description": "TaskPalette 開発・保守用（アプリ実行には不要）",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test \"tests/*.cjs\"",
+    "test:browser": "node tests/browser/storage.cjs && node tests/browser/tasks.cjs && node tests/browser/routines.cjs && node tests/browser/note.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.57.0"
+  }
+}

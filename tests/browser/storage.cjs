@@ -1,0 +1,359 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const { existsSync } = require('node:fs');
+const fs = require('node:fs/promises');
+const http = require('node:http');
+const https = require('node:https');
+const os = require('node:os');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { chromium } = require('playwright');
+
+// Optional QA only: run from the repo root. CHROMIUM_PATH can point to
+// a local Edge/Chrome/Chromium binary. OpenSSL is required for the HTTPS fixture.
+assert(existsSync('js/personal.js'));
+const rootDir = process.cwd();
+const root = pathToFileURL(path.join(rootDir, 'index.html')).href;
+const exe = process.env.CHROMIUM_PATH || undefined;
+const loopback = '127.0.0.1';
+const prefix = '/TaskPalette/';
+const mimeTypes = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+};
+
+async function serveApp(req, res) {
+  // Serve only the static app under the same subdirectory used in the old QA.
+  // In particular, the development dependencies and .git are not served.
+  let body;
+  let filename;
+  try {
+    const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+    if (!pathname.startsWith(prefix)) throw new Error('Not found');
+    const relative = pathname.slice(prefix.length) || 'index.html';
+    if (!/^(?:index\.html|(?:js|css|assets)\/[^\\]+)$/.test(relative)) {
+      throw new Error('Not found');
+    }
+    if (relative.split('/').some(part => !part || part === '.' || part === '..')) {
+      throw new Error('Not found');
+    }
+    filename = path.resolve(rootDir, relative);
+    if (!filename.startsWith(rootDir + path.sep)) throw new Error('Not found');
+    body = await fs.readFile(filename);
+  } catch {
+    res.writeHead(404).end();
+    return;
+  }
+  res.writeHead(200, {
+    'Content-Type': mimeTypes[path.extname(filename)] || 'application/octet-stream',
+    'Content-Length': body.length,
+  }).end(req.method === 'HEAD' ? undefined : body);
+}
+
+function start(server) {
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, loopback, () => {
+      server.removeListener('error', reject);
+      resolve(server.address().port);
+    });
+  });
+}
+
+async function stop(server) {
+  if (server?.listening) {
+    await new Promise((resolve, reject) => {
+      server.close((error) => error ? reject(error) : resolve());
+      server.closeAllConnections();
+    });
+  }
+}
+
+async function stable(p) {
+  await p.waitForFunction(
+    "document.querySelector('#storage').textContent==='保存・復元'",
+  );
+}
+
+async function load(p, obj) {
+  await p.locator('#storage').click();
+  await p.locator('input[type=file]').setInputFiles({
+    name: 'sample.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(obj), 'utf8'),
+  });
+}
+
+async function closeDialog(p) {
+  await p.locator('dialog form[method=dialog] button').click();
+}
+
+async function download(p, label = 'JSONを書き出す') {
+  const [file] = await Promise.all([
+    p.waitForEvent('download'),
+    p.getByText(label, { exact: true }).click(),
+  ]);
+  return fs.readFile(await file.path(), 'utf8');
+}
+
+const readBackup = async (p) => JSON.parse(await download(p));
+
+async function restore(p) {
+  await p.getByText('全件を置き換える', { exact: true }).click();
+  await p.getByText('復元しました。', { exact: true }).waitFor();
+  await closeDialog(p);
+}
+
+async function main() {
+  let ctx;
+  let server;
+  let secure;
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'TaskPalette-storage-'));
+  const errors = [];
+  async function launch() {
+    return chromium.launchPersistentContext(profile, {
+      executablePath: exe,
+      args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
+      ignoreHTTPSErrors: true,
+      acceptDownloads: true,
+    });
+  }
+
+  async function page(url) {
+    const p = await ctx.newPage();
+    p.setDefaultTimeout(6000);
+    p.on('pageerror', (e) => errors.push(String(e)));
+    await p.goto(url);
+    await p.waitForFunction("!document.querySelector('main').inert");
+    return p;
+  }
+
+  try {
+    server = http.createServer(serveApp);
+    const httpPort = await start(server);
+    const httpUrl = `http://${loopback}:${httpPort}${prefix}index.html`;
+    ctx = await launch();
+    const cdp = await ctx.newCDPSession(ctx.pages()[0]);
+    const version = await cdp.send('Browser.getVersion');
+    await cdp.detach();
+    console.log('Browser:', version.product);
+
+    let p = await page(root);
+    await stable(p);
+    await p.locator('#add input').fill('架空の行');
+    await p.locator('#add input').press('Enter');
+    await p.locator('textarea').fill('二行\nメモ');
+    await stable(p);
+    await p.locator('#tasks input').click();
+    await stable(p);
+    await p.locator('#new-routine').click();
+    await p.getByRole('textbox', { name: 'ルーチン名' }).fill('朝');
+    await p.getByRole('button', { name: '追加', exact: true }).last().click();
+    await stable(p);
+    await p.locator('#guide').click();
+    await p.getByRole('combobox', { name: '重さのテーマ' }).selectOption({ index: 1 });
+    await closeDialog(p);
+    await stable(p);
+    await p.locator('#storage').click();
+    const data = await readBackup(p);
+    assert.equal(data.note, '二行\nメモ');
+    assert.equal(data.items.length, 2);
+    assert.equal(data.settings.theme, 'piyochiku');
+    await p.close();
+    await ctx.close();
+    ctx = await launch();
+    p = await page(root);
+    await stable(p);
+    assert.equal(await p.locator('output').innerText(), '1');
+    assert.equal(await p.locator('textarea').inputValue(), '二行\nメモ');
+    await p.locator('#history').click();
+    await p.getByRole('button', { name: '取消' }).click();
+    await stable(p);
+    assert.equal(await p.locator('output').innerText(), '0');
+
+    const moved = await fs.mkdtemp(path.join(os.tmpdir(), 'TaskPalette-copy-'));
+    try {
+      for (const folder of ['js', 'css', 'assets']) {
+        await fs.cp(path.join(rootDir, folder), path.join(moved, folder), { recursive: true });
+      }
+      await fs.copyFile(path.join(rootDir, 'index.html'), path.join(moved, 'index.html'));
+      const copy = await page(pathToFileURL(path.join(moved, 'index.html')).href);
+      await stable(copy);
+      assert.equal(await copy.locator('textarea').inputValue(), '');
+      await copy.close();
+    } finally {
+      await fs.rm(moved, { recursive: true, force: true });
+    }
+
+    const h = await page(httpUrl);
+    await stable(h);
+    assert.equal(await h.locator('textarea').inputValue(), '');
+
+    data.items.push({
+      id: 'event1',
+      kind: 'countdown',
+      name: '<旅行>',
+      order: 0,
+      date: '2027-01-28',
+      created: data.events[0].at,
+      updated: data.events[0].at,
+      iconId: 'event-onsen',
+    });
+    data.events.push({
+      ...data.events[1],
+      id: 'register1',
+      target: 'event1',
+      op: 'register',
+      name: '<旅行>',
+    });
+    await load(h, data);
+    await restore(h);
+    assert((await h.locator('#plans').innerText()).includes('<旅行>'));
+    assert.equal(await h.locator('output').innerText(), '1');
+    await load(h, { ...data, version: 999 });
+    await h.getByText(
+      '復元しませんでした。JSONの形式・版・参照を確認してください。', { exact: true },
+    ).waitFor();
+    await closeDialog(h);
+    assert.equal(await h.locator('textarea').inputValue(), '二行\nメモ');
+
+    // HTTP -> file: round trip including order, history timestamps, memo, icon and theme.
+    await h.locator('#storage').click();
+    const exported = await readBackup(h);
+    await closeDialog(h);
+    assert.deepEqual(exported, data);
+    await load(p, exported);
+    await closeDialog(p);
+    assert.equal(await p.locator('output').innerText(), '0'); // cancel
+    await load(p, exported);
+    await restore(p);
+    assert.equal(await p.locator('output').innerText(), '1');
+    await p.locator('#storage').click();
+    assert.deepEqual(await readBackup(p), exported);
+    await closeDialog(p);
+
+    // A write rejected by the adapter behaves like a quota failure, without filling a real disk.
+    await p.evaluate(
+      "window.originalWrite=PaletteStore.write; PaletteStore.write=async()=>{throw new DOMException('full','QuotaExceededError')}; void 0",
+    );
+    await p.locator('textarea').fill('容量エラー後の入力');
+    await p.getByText('未保存・対処', { exact: true }).waitFor();
+    await p.locator('#storage').click();
+    assert.equal((await readBackup(p)).note, '容量エラー後の入力');
+    await p.evaluate('PaletteStore.write=window.originalWrite; void 0');
+    await p.getByText('保存を再試行', { exact: true }).click();
+    await stable(p);
+    await closeDialog(p);
+    await p.reload();
+    await stable(p);
+    assert.equal(await p.locator('textarea').inputValue(), '容量エラー後の入力');
+
+    const denied = await ctx.newPage();
+    denied.on('pageerror', (e) => errors.push(String(e)));
+    await denied.addInitScript(
+      "Object.defineProperty(window,'indexedDB',{get(){throw new DOMException('denied','SecurityError')}})",
+    );
+    await denied.goto(root);
+    await denied.getByText('未保存・対処', { exact: true }).waitFor();
+    assert.equal(await denied.evaluate(() => {
+      const event = new Event('beforeunload', { cancelable: true });
+      dispatchEvent(event);
+      return event.defaultPrevented;
+    }), false);
+    await denied.locator('textarea').fill('拒否後のメモ');
+    await denied.locator('#storage').click();
+    assert.equal((await readBackup(denied)).note, '拒否後のメモ');
+    await denied.close();
+
+    // Locally served HTTPS subdirectory, no contact with Pages or IIS.
+    const cert = path.join(profile, 'qa.crt');
+    const keyfile = path.join(profile, 'qa.key');
+    const generated = spawnSync('openssl', [
+      'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+      '-keyout', keyfile, '-out', cert, '-days', '1', '-subj', '/CN=localhost',
+    ], { stdio: 'ignore' });
+    if (generated.error) throw generated.error;
+    assert.equal(generated.status, 0, 'OpenSSL test certificate generation failed');
+    secure = https.createServer({
+      cert: await fs.readFile(cert),
+      key: await fs.readFile(keyfile),
+    }, serveApp);
+    const securePort = await start(secure);
+    const sec = await page(`https://${loopback}:${securePort}${prefix}index.html`);
+    await stable(sec);
+    await load(sec, exported);
+    await restore(sec);
+    await sec.reload();
+    await stable(sec);
+    assert.equal(await sec.locator('textarea').inputValue(), exported.note);
+    await sec.close();
+    await stop(secure);
+
+    // Deliberately damaged local envelope: boot must not replace it with empty defaults.
+    const raw = '{"broken":';
+    await h.evaluate(async (raw) => {
+      const db = await PaletteStore.open();
+      try {
+        const row = await PaletteStore.read(db);
+        await PaletteStore.write(db, row.revision, raw);
+      } finally {
+        db.close();
+      }
+    }, raw);
+    await h.reload();
+    await h.getByText('未保存・対処', { exact: true }).waitFor();
+    await h.locator('#storage').click();
+    assert.equal(await download(h, '元の保存内容をそのまま退避'), raw);
+    await closeDialog(h);
+    await load(h, exported);
+    await h.getByText('全件を置き換える', { exact: true }).click();
+    await h.getByText('復元しました。', { exact: true }).waitFor();
+    assert.equal(await h.getByText('元の保存内容をそのまま退避', { exact: true }).count(), 0);
+    await closeDialog(h);
+    await stable(h);
+
+    // Failed atomic restore keeps the old view and disk copy.
+    await load(h, { ...exported, note: '置換候補' });
+    await h.evaluate(
+      "window.originalWrite=PaletteStore.write; PaletteStore.write=async()=>{throw new DOMException('full','QuotaExceededError')}; void 0",
+    );
+    await h.getByText('全件を置き換える', { exact: true }).click();
+    await h.getByText('復元しませんでした。 full', { exact: true }).waitFor();
+    await closeDialog(h);
+    assert.equal(await h.locator('textarea').inputValue(), exported.note);
+    await h.reload();
+    await stable(h);
+    assert.equal(await h.locator('textarea').inputValue(), exported.note);
+    const h2 = await page(httpUrl);
+    await stable(h2);
+    await h.locator('textarea').fill('先');
+    await stable(h);
+    await h2.locator('textarea').fill('後');
+    await h2.getByText('未保存・対処', { exact: true }).waitFor();
+    assert.equal(await h2.locator('textarea').inputValue(), '後');
+    assert.deepEqual(errors, []);
+    console.log(
+      'PASS file/API・プロセス再起動、HTTP/HTTPS復元、完了取消、別タブ競合、再読込・設定・履歴・メモ、全種登録/移行、未知版拒否',
+    );
+  } finally {
+    try {
+      if (ctx) await ctx.close();
+    } finally {
+      try {
+        await Promise.all([stop(secure), stop(server)]);
+      } finally {
+        await fs.rm(profile, { recursive: true, force: true });
+      }
+    }
+  }
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
