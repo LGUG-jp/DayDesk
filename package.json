@@ -6,7 +6,7 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "test": "node --test \"tests/*.cjs\"",
-    "test:browser": "node tests/browser/storage.cjs && node tests/browser/tasks.cjs && node tests/browser/routines.cjs && node tests/browser/note.cjs"
+    "test:browser": "node tests/browser/storage.cjs && node tests/browser/tasks.cjs && node tests/browser/routines.cjs && node tests/browser/note.cjs && node tests/browser/countdown.cjs"
   },
   "devDependencies": {
     "playwright": "1.57.0"
