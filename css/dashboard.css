@@ -38,7 +38,7 @@ small { color:#526727; background:#ebefce; border-radius:20px; padding:2px 10px 
 .column > button { text-align:left; padding:8px 14px; border-color:#c8c18a; font-weight:bold }
 .panel.done { flex-direction:row; justify-content:space-around; border-color:var(--orange); gap:4px; padding:6px 12px }
 .done output { font-size:clamp(36px,6vh,70px); color:var(--rust); font-weight:bold; line-height:1.1 }
-.note textarea { line-height:clamp(21px,2.65vh,30px); background:repeating-linear-gradient(transparent 0 calc(1lh - 1px),#d4b84a66 calc(1lh - 1px) 1lh) }
+.note textarea { line-height:clamp(21px,2.65vh,30px); background:repeating-linear-gradient(transparent 0 calc(1lh - 1px),#d4b84a66 calc(1lh - 1px) 1lh) local; overflow-wrap:anywhere }
 #plans { display:grid; grid-template-rows:repeat(5,minmax(0,1fr)); padding:0 5px }
 #plans .entry { height:100%; min-height:38px }
 #plans b { color:var(--rust); font-size:1.35em }

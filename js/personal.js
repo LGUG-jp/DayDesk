@@ -299,7 +299,8 @@
       (Date.parse(t.date) - Date.parse(D.day(new Date()))) / 86400000,
       t.iconId,
     ]);
-    if (!composingNote && $('textarea').value !== doc.note) $('textarea').value = doc.note;
+    const noteText = doc.note.replace(/\r\n?/g, '\n');
+    if (!composingNote && $('textarea').value !== noteText) $('textarea').value = noteText;
     counts();
     drawPlans();
   }
@@ -323,6 +324,8 @@
   $('#mode').onchange = () => {
     if (personal()) render();
     else {
+      composingNote = false;
+      flush();
       privateMode = false;
       weightTheme = 0;
       routines.reset();clearTimeout(wakeTimer);
@@ -361,14 +364,19 @@
     }
   }
   note.oninput = noteChanged;
-  note.oncompositionstart = () => { if (personal()) composingNote = true; };
-  note.oncompositionend = () => {
+  note.addEventListener('compositionstart', () => { if (personal()) composingNote = true; });
+  note.addEventListener('compositionend', () => {
     if (!composingNote) return;
     composingNote = false;
     noteChanged();
     flush();
+  });
+  note.onblur = () => {
+    if (!personal()) return;
+    composingNote = false;
+    noteChanged();
+    flush();
   };
-  note.onblur = () => { if (personal()) flush(); };
   route($('#privacy'), 'onclick', () => {
     doc.settings.privateMode = !doc.settings.privateMode;
     mark();
@@ -477,10 +485,15 @@
       if (personal()) render();
     }
   }
+  window.addEventListener('pagehide', () => {
+    if (personal() && !composingNote) flush();
+  });
   window.addEventListener('pageshow',rollover);
   window.addEventListener('focus',rollover);
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) rollover();
+    if (document.hidden) {
+      if (personal() && !composingNote) flush();
+    } else rollover();
   });
   setInterval(rollover, 60000);
   init();
