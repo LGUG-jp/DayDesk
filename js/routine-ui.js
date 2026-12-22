@@ -299,6 +299,7 @@ function routineControls({ getDoc, commit, button }) {
             focus(t.id, '.name');
           });
         row.dataset.cycle = t.frequency;
+        row.dataset.itemId = t.id;
         name.className = 'name';
         name.title = t.name;
         row.append(

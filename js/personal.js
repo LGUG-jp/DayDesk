@@ -44,18 +44,47 @@
     () => doc.settings.animations !== false, personal);
   // This is only a same-path *invalidation*. Re-read the actual generation
   // from IndexedDB, never accept document content from another tab's message.
-  let channel, peerChange = false, peerRead = false, published;
+  let channel, peerChange = false, peerRead = false, draggingRow = false, published;
+  // Rebuilding a list during a native drag detaches the drag source. Let the
+  // gesture finish first; a local drop still uses the normal generation check.
+  document.addEventListener('dragstart', e => {
+    if (e.target.closest?.('#tasks .task-grip, #routines .task-grip')) draggingRow=true;
+  });
+  function endDrag() {
+    if (draggingRow) { draggingRow=false; queueMicrotask(refreshPeer); }
+  }
+  document.addEventListener('drop',endDrag,true);
+  document.addEventListener('dragend',endDrag,true);
+  // Capture identity, not text or a global row index. Never refocus a
+  // different item's checkbox if the originally focused item was completed.
+  function restoreListFocus() {
+    const active=document.activeElement, list=active?.closest('#tasks,#routines,#routine-waiting,#plans');
+    if(!list) return null;
+    const row=active.closest('.entry,.routine-wait-row');
+    const key=r=>r?.dataset.itemId || r?.querySelector('[data-plan-id]')?.dataset.planId;
+    const id=key(row);
+    if(!id) return null;
+    const selector='button,input';
+    const index=[...row.querySelectorAll(selector)].indexOf(active);
+    const fallback={tasks:'#add input',routines:'#new-routine','routine-waiting':'#waiting',plans:'#all'}[list.id];
+    return () => {
+      if(active.isConnected || document.activeElement!==document.body) return;
+      const same=[...list.children].find(r=>key(r)===id);
+      (same?.querySelectorAll(selector)[index] || $(fallback)).focus({preventScroll:true});
+    };
+  }
   try {
     channel = new BroadcastChannel('TaskPalette-completion:' + location.pathname.replace(/\/index\.html$/i,'/'));
     channel.onmessage = () => { peerChange = true; refreshPeer(); };
   } catch { /* Reload still reads committed data if browser policy blocks the channel. */ }
   function canRefresh() {
     return ready && readable && !corrupt && !storageOp && !failure && !writing && !unsaved() &&
-      !composingNote && !dialog.open;
+      !composingNote && !dialog.open && !draggingRow;
   }
   async function refreshPeer() {
     if (!peerChange || peerRead || !canRefresh()) return;
     const previous=rev, version=revision;
+    let retryOnNextWake=false;
     peerRead=true; peerChange=false;
     try {
       if (S.closed(db)) db = await S.open();
@@ -66,9 +95,20 @@
       next.settings.privateMode ||= doc.settings.privateMode || !!readMask();
       doc=next; rev=record.revision;
       feedback.load(doc); published=feedback.checkpoint(); updateDay();
-      if(personal()) render();
-    } catch { /* A normal save still checks the generation; do not replace unverified local data. */ }
-    finally { peerRead=false; if(peerChange && canRefresh()) queueMicrotask(refreshPeer); }
+      if(personal()) {
+        const refocus=restoreListFocus();
+        render();
+        refocus?.();
+      }
+    } catch {
+      // Retain the notification, not the unverified document. Retry on the
+      // next focus/timer/change; an unavailable store must not spin microtasks.
+      peerChange=true;
+      retryOnNextWake=true;
+    } finally {
+      peerRead=false;
+      if(!retryOnNextWake && peerChange && canRefresh()) queueMicrotask(refreshPeer);
+    }
   }
   function publish(state) {
     if(state===published) return;

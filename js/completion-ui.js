@@ -3,6 +3,7 @@
 const PaletteCompletionUI = (() => {
   'use strict';
   const root = 'assets/completion/';
+  const source = value => value.startsWith('data:') ? value : root+value;
   const scenes = Object.freeze({
     normal:      {label:'通常のぴよちく', motion:'piyochiku-normal.webp', still:null, cycle:1000, repeats:2},
     milestone3:  {label:'ばんざいをしたぴよちく（3件達成）', motion:'piyochiku-3ken-banzai.webp', still:'piyochiku-3ken-banzai-pose.webp', cycle:1500, repeats:3},
@@ -28,7 +29,7 @@ const PaletteCompletionUI = (() => {
       portrait.dataset.pose = held;
       portrait.setAttribute('aria-label',scenes[held].label);
       delete portrait.dataset.scene;
-      const src = scenes[held].still ? root + scenes[held].still : ICONS.mascot.src;
+      const src = scenes[held].still ? source(scenes[held].still) : ICONS.mascot.src;
       portrait.classList.toggle('completion-base',held === 'normal');
       const img = wrapper.querySelector('img');
       if (img?.getAttribute('src') !== src) {
@@ -159,7 +160,7 @@ const PaletteCompletionUI = (() => {
       };
       img.onerror = () => { if(serial === run) clearMotion(); };
       slots[scene] = 1 - (slots[scene] ?? 1);
-      const motionSrc = root+asset.motion;
+      const motionSrc = source(asset.motion);
       img.src = motionSrc.startsWith('data:') ? motionSrc : motionSrc+'?play='+slots[scene];
     }
 

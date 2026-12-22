@@ -300,6 +300,59 @@ async function main() {
     assert.equal(await portrait().getAttribute('data-scene'),null);
     assert.equal(await p.getByRole('checkbox',{name:'架空の連続操作 5を完了',exact:true}).count(),1);
     console.log('Rapid five completions',Math.round(rapidElapsed)+'ms, undo/reload 4');
+    // A peer commit refreshes a clean tab while the keyboard user is on
+    // another (still active) row. Preserve that row and its exact control,
+    // so immediate keyboard reorder can continue without re-targeting.
+    await at('2026-12-28T12:00:00+09:00');await ready();await count(0);
+    for(const name of ['架空の別タブ完了','架空の順序先','架空のフォーカス維持']) await add(name);
+    const peerSource=p;
+    p=await openPage(url,'2026-12-28T12:00:00+09:00');
+    const gripFocus=row('架空のフォーカス維持').locator('.task-grip');
+    await gripFocus.focus();
+    assert.equal(await gripFocus.evaluate(e=>document.activeElement===e),true);
+    await peerSource.getByRole('checkbox',{name:'架空の別タブ完了を完了',exact:true}).evaluate(e=>e.click());
+    await count(1);
+    assert.equal(await gripFocus.evaluate(e=>document.activeElement===e),true,'peer refresh must retain the still-active row keyboard focus');
+    await p.keyboard.press('ArrowUp');await ready();
+    const orderAfter=await p.locator('#tasks .name').allTextContents();
+    assert(orderAfter.indexOf('架空のフォーカス維持')<orderAfter.indexOf('架空の順序先'));
+    // If the focused row itself is remotely completed, choose a safe next
+    // target (the new-task input) before the user presses Space or Enter.
+    await peerSource.reload();
+    await peerSource.waitForFunction(()=>!document.querySelector('main').inert && document.querySelector('#storage').textContent==='保存・復元');
+    await gripFocus.focus();
+    await peerSource.getByRole('checkbox',{name:'架空のフォーカス維持を完了',exact:true}).evaluate(e=>e.click());
+    await count(2);
+    assert.equal(await p.getByLabel('タスク名',{exact:true}).evaluate(e=>document.activeElement===e),true,
+      'peer refresh of the focused and removed row must fall back to the input');
+    // A native drag owns its insertion marker/source until drop or Escape.
+    // Updating from the peer in the middle would detach the source node
+    // and silently cancel the gesture, so queue the refresh until dragend.
+    const peerView=p;p=peerSource;
+    for(const name of ['架空ドラッグ元','架空ドラッグ先','架空遠隔完了']) await add(name);
+    p=peerView;
+    await p.reload();await ready();await count(2);
+    const dragFrom=row('架空ドラッグ元'), dragTo=row('架空ドラッグ先');
+    await dragFrom.scrollIntoViewIfNeeded();await dragTo.scrollIntoViewIfNeeded();
+    const originalOrder=await p.locator('#tasks .name').allTextContents();
+    const dragGrip=await dragFrom.locator('.task-grip').boundingBox();
+    const dragTarget=await dragTo.boundingBox();
+    await p.mouse.move(dragGrip.x+dragGrip.width/2,dragGrip.y+dragGrip.height/2);await p.mouse.down();
+    await p.mouse.move(dragTarget.x+24,dragTarget.y+3,{steps:12});
+    await p.waitForFunction(()=>document.querySelector('#tasks .drop-before,#tasks .drop-after'));
+    const heldNode=await dragFrom.elementHandle();
+    try {
+      await peerSource.getByRole('checkbox',{name:'架空遠隔完了を完了',exact:true}).evaluate(e=>e.click());
+      await peerSource.waitForFunction(()=>document.querySelector('#storage').textContent==='保存・復元' && document.querySelector('output').textContent==='3');
+      await p.waitForTimeout(200);
+      assert.equal(await p.locator('output').innerText(),'2','peer refresh is deferred while dragging');
+      assert.equal(await heldNode.evaluate(e=>e.isConnected),true);
+      assert.equal(await p.locator('#tasks .drop-before,#tasks .drop-after').count(),1);
+    } finally {await p.keyboard.press('Escape');await p.mouse.up();}
+    await count(3);
+    await p.waitForFunction(()=>!document.querySelector('#tasks .drop-before,#tasks .drop-after'));
+    assert.deepEqual(await p.locator('#tasks .name').allTextContents(),originalOrder.filter(n=>n!=='架空遠隔完了'));
+    await p.close();p=peerSource;
     assert.deepEqual(errors,[]);assert.deepEqual(external,[]);assert(requests.some(r=>r.endsWith('.webp')));
     console.log('PASS six scenes, task/routine, timing and static hold, repeated/rapid/undo, priority, retry and conflict, keyboard/drag escape, motion and restore, file/HTTP assets, fixed panels, no external requests');
   } finally {

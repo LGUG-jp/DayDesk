@@ -2,18 +2,44 @@
 // snapshot may change the mascot; an animation never performs a data mutation.
 function completionFeedback(ui, enabled, personal) {
   const today = () => PaletteData.day(new Date());
-  const blank = () => ({day:today(), pose:'normal', rare:null});
-  let confirmed=blank(), planned=confirmed, pending=null;
-  const pose=()=>confirmed.day===today() ? confirmed.pose : 'normal';
-  function clear() { pending=null; ui.stop(personal() ? pose() : 'normal', enabled()); }
+  const blank = () => ({day:today(), days:new Map()});
+  // Each checkpoint owns a map of daily poses, never a mutable reference to
+  // the document. Changing the local clock/zone can revisit an earlier day.
+  function checkpointFor(doc) {
+    const days = new Map();
+    for (const [day,{pose,rare}] of PaletteData.replay(doc).celebrationDays)
+      days.set(day,{pose,rare});
+    return {day:today(),days};
+  }
+  let confirmed=blank(), planned=confirmed, pending=null, displayedDay=today();
+  const state=()=>confirmed.days.get(today());
+  const pose=()=>personal() ? state()?.pose || 'normal' : 'normal';
+  function clear() {
+    pending=null;
+    displayedDay=today();
+    ui.stop(pose(),enabled());
+  }
+  function syncDay() {
+    const day=today();
+    if(day===displayedDay) return false;
+    displayedDay=day;
+    // Do not replay a scene from a previous local day, even when both poses
+    // are normal or a pending write completes after the clock changes.
+    pending=null;
+    ui.stop(pose(),enabled());
+    return true;
+  }
   return {
     load(doc) {
-      planned=confirmed={day:today(),...PaletteCompletion.state(doc)};
+      planned=confirmed=checkpointFor(doc);
       clear();
     },
     complete(doc,event,row) {
+      syncDay();
       const result=PaletteCompletion.record(doc,event.id);
-      planned={day:event.day,pose:result.pose,rare:result.rare};
+      const days=new Map(planned.days);
+      days.set(event.day,{pose:result.pose,rare:result.rare});
+      planned={day:event.day,days};
       // A second click can beat the first IndexedDB commit. If the first
       // draw won a rare scene, carry it into the coalesced durable result.
       const animation = result.animation || (result.rare && pending?.animation===result.rare ? result.rare : null);
@@ -21,12 +47,14 @@ function completionFeedback(ui, enabled, personal) {
       // Keep an already committed scene until its successor is actually saved.
     },
     undo(doc) {
-      planned={day:today(),...PaletteCompletion.state(doc)};
-      pending=null; ui.stop(confirmed.day===today() && confirmed.rare || 'normal',enabled());
+      syncDay();
+      planned=checkpointFor(doc);
+      pending=null; ui.stop(personal() ? state()?.rare || 'normal' : 'normal',enabled());
     },
     checkpoint:()=>planned,
     settled(next) {
       confirmed=next;
+      syncDay();
       // On overlapping writes the newer operation owns the visual surface.
       if(next!==planned || !personal()) return;
       if(pending?.next===next && next.day===today()) {
@@ -36,6 +64,6 @@ function completionFeedback(ui, enabled, personal) {
         pending=null; ui.sync(pose(),enabled());
       }
     },
-    clear, sync() { ui.sync(personal() ? pose() : 'normal',enabled()); },
+    clear, sync() { if(!syncDay()) ui.sync(pose(),enabled()); },
   };
 }
