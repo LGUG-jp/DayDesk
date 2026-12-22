@@ -7,8 +7,14 @@ const PaletteRoutines = (() => {
     typeof module !== 'undefined' ? require('./holidays.js').calendar : PaletteHolidays.calendar;
   const later = (a, b) => (!a || a < b ? b : a);
   const key = (origin) => origin + 'T00:00:00.000Z';
+  function legacyStart(t) {
+    const local = C.localDay(new Date(t.created));
+    // A supported UTC timestamp can cross the civil calendar boundary in
+    // another time zone. Fall back to its UTC day instead of persisting year 0/10000.
+    return D.date(local) ? local : t.created.slice(0, 10);
+  }
   function start(t) {
-    const base = t.starts || C.localDay(new Date(t.created));
+    const base = t.starts || legacyStart(t);
     if (!t.through) return base;
     const nextDay = C.plus(t.through, 1);
     return nextDay && later(base, nextDay);
@@ -272,7 +278,7 @@ const PaletteRoutines = (() => {
       const last = new Map();
       for (const e of d.events) if (e.target) last.set(e.target, e);
       for (const t of legacy) {
-        t.starts = C.localDay(new Date(t.created));
+        t.starts = legacyStart(t);
         const e = last.get(t.id);
         if (e?.op === 'complete' || e?.op === 'skip') {
           t.through = e.day;
@@ -298,7 +304,10 @@ const PaletteRoutines = (() => {
           }
         }
       }
-      const next = Number.isFinite(s.at) ? new Date(s.at).toISOString() : null;
+      const stamp = Number.isFinite(s.at) ? new Date(s.at).toISOString() : null;
+      // The next timestamp is only a cache; describe() derives the actual
+      // schedule from civil dates, including UTC crossings at either calendar limit.
+      const next = D.stamp(stamp) ? stamp : null;
       if (t.next !== next) {
         t.next = next;
         changed = true;

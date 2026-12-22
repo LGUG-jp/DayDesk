@@ -16,7 +16,7 @@ const PaletteCalendar = (() => {
   const pad = (n) => String(n).padStart(2, '0');
   const iso = (d) => {
     const v = d.toISOString();
-    return v[0] === '+' || v[0] === '-' ? null : v.slice(0, 10);
+    return v[0] === '+' || v[0] === '-' || v.startsWith('0000-') ? null : v.slice(0, 10);
   };
   const plus = (d, n) => iso(new Date(Date.parse(d) + n * 86400000));
   const weekday = (d) => new Date(d).getUTCDay();

@@ -15,7 +15,7 @@
     writing = null,
     failure = '',
     candidate = null,
-    restoring = false,
+    storageOp = '',
     composingNote = false,
     noteTimer;
   // A hide request takes effect synchronously, even before IndexedDB commits. This
@@ -46,11 +46,31 @@
   const textareaValue = (text) => text.replace(/\r\n?/g, '\n');
   const unsaved = () => revision !== saved ||
     (composingNote && textareaValue(doc.note) !== note.value);
+  // Native Escape handling varies by browser. Even if the dialog is closed,
+  // background controls must remain inert until the single storage operation ends.
+  const closeButton = dialog.querySelector('form[method="dialog"] button');
+  function lockStorage(op) {
+    storageOp = op;
+    $('main').inert = $('header').inert = closeButton.disabled = !!op;
+    if (op) dialog.setAttribute('closedby', 'none');
+    else dialog.removeAttribute('closedby');
+    if (!dialog.open) dialog.showModal();
+    status();
+  }
+  dialog.addEventListener('cancel', e => { if (storageOp) e.preventDefault(); });
+  dialog.addEventListener('keydown', e => {
+    if (storageOp && e.key === 'Escape') e.preventDefault();
+  });
+  dialog.addEventListener('submit', e => { if (storageOp) e.preventDefault(); });
+  dialog.addEventListener('close', () => {
+    if (storageOp && !dialog.open) dialog.showModal();
+  });
   function status() {
+    const busyText = storageOp === 'restore' ? '復元中…' : '保存を再試行中…';
     notice.textContent = !ready
       ? '読込中'
-      : restoring
-        ? '復元中…'
+      : storageOp
+        ? busyText
         : failure
           ? '未保存・対処'
           : unsaved()
@@ -59,7 +79,12 @@
     notice.title = failure || '端末内保存・JSONバックアップ';
     if ($('#store-status'))
       $('#store-status').textContent =
-        restoring ? '復元中…' : failure || (unsaved() ? '保存中…' : '端末内に保存済み');
+        storageOp ? busyText : failure || (unsaved() ? '保存中…' : '端末内に保存済み');
+    const retry = $('#store-retry');
+    if (retry) {
+      retry.hidden = (!failure && storageOp !== 'retry') || corrupt;
+      retry.disabled = !!storageOp;
+    }
   }
   const mark = (debounce = false) => {
     revision++;
@@ -115,6 +140,7 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   function manage(result = '') {
+    if (storageOp) return;
     candidate = null;
     show('保存・復元', []);
     const box = $('#contents');
@@ -149,40 +175,37 @@
           '端末内データを読み込めませんでした。元の保存内容は維持しています。書き出されるのは画面内のデータです。正常なバックアップを選び、確認して置き換えられます。',
         ),
       );
-    let retry;
-    if (failure && !corrupt)
-      box.append(
-        retry = button('保存を再試行', async () => {
-          if (input.disabled || restoring) return;
-          // Retry uses the same write coordinator as restore. Keep this
-          // dialog alive and prevent other replacement operations until it settles.
-          retry.disabled = commit.disabled = input.disabled = true;
-          candidate = null;
-          ++seq;
-          input.value = preview.textContent = '';
-          try {
-            if (!readable || S.closed(db)) {
-              db = await S.open();
-            }
-            if (!readable) {
-              if (await S.read(db))
-                throw Error(
-                  '既存データがあります。JSON退避後に再読込してください。',
-                );
-              readable = true;
-            }
-            failure = '';
-            if (revision !== saved) D.visit(doc);
-            await flush();
-            manage();
-          } catch (e) {
-            failure = e.message;
-            status();
-          } finally {
-            retry.disabled = input.disabled = false;
-          }
-        }),
-      );
+    const retry = button('保存を再試行', async () => {
+      if (storageOp || !failure || corrupt) return;
+      lockStorage('retry');
+      commit.disabled = input.disabled = true;
+      candidate = null;
+      ++seq;
+      input.value = preview.textContent = '';
+      try {
+        if (!readable || S.closed(db)) db = await S.open();
+        if (!readable) {
+          if (await S.read(db))
+            throw Error('既存データがあります。JSON退避後に再読込してください。');
+          readable = true;
+        }
+        failure = '';
+        // A recovered first open needs the same daily initialization as init(),
+        // even if the user made no changes while the store was unavailable.
+        const refresh = updateDay();
+        await flush();
+        if (refresh && personal()) render();
+      } catch (e) {
+        failure = e.message;
+      } finally {
+        input.disabled = false;
+        lockStorage('');
+        rollover();
+      }
+    });
+    retry.id = 'store-retry';
+    box.append(retry);
+    status(); // a background write may fail after this dialog has already opened
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = '.json,application/json';
@@ -190,14 +213,14 @@
     const preview = element('p', typeof result === 'string' ? result : '');
     preview.setAttribute('role', 'status');
     const commit = button('全件を置き換える', async () => {
-      if (!candidate || restoring || input.disabled) return;
-      restoring = true;
-      if (retry) retry.disabled = true;
-      status();
+      if (!candidate || storageOp || input.disabled) return;
+      lockStorage('restore');
+      let completed = false;
       const target = candidate;
       candidate = null;
       commit.disabled = input.disabled = true;
       try {
+        if ((readable || corrupt) && S.closed(db)) db = await S.open();
         await flush();
         if ((!readable || failure) && !corrupt)
           throw Error(
@@ -206,8 +229,10 @@
         // Restoring data is not the user's explicit "show plans" action.
         const wasMasked=doc.settings.privateMode, beforeWrite=peerMaskEpoch;
         target.settings.privateMode ||= wasMasked;
-        D.visit(target);
-        PaletteRoutines.sync(target);
+        const now = new Date();
+        D.visit(target, now);
+        PaletteTasks.resume(target, now);
+        PaletteRoutines.sync(target, now);
         rev = await S.write(db, rev, JSON.stringify(target));
         doc = target;
         const hiddenDuringWrite=!doc.settings.privateMode && beforeWrite!==peerMaskEpoch;
@@ -220,16 +245,16 @@
         saved = ++revision;
         if(hiddenDuringWrite) mark(); // persist a concurrent hide without exposing a frame
         if (personal()) render();
-        manage('復元しました。');
+        completed = true;
       } catch (e) {
         preview.textContent = '復元しませんでした。 ' + e.message;
+      } finally {
+        input.disabled = false;
+        input.value = '';
+        lockStorage('');
+        if (completed) manage('復元しました。');
+        rollover();
       }
-      restoring = false;
-      if (retry) retry.disabled = false;
-      input.disabled = false;
-      input.value = '';
-      rollover();
-      status();
     });
     let seq = 0;
     input.onchange = async () => {
@@ -269,13 +294,6 @@
     };
     commit.disabled = true;
     box.append(element('p', '復元するJSONを選択'), input, preview, commit);
-    // 書込中の閉じる操作で復元直後の編集を失わないようにする。
-    dialog.oncancel = (e) => {
-      if (input.disabled) e.preventDefault();
-    };
-    dialog.querySelector('form').onsubmit = (e) => {
-      if (input.disabled) e.preventDefault();
-    };
   }
   // モード切替はデータの置換とは別操作。表示見本での編集は既存どおり揮発。
   function route(el, prop, fn) {
@@ -444,7 +462,7 @@
   route($('#history'), 'onclick', history.open);
   notice.onclick = manage;
   window.addEventListener('beforeunload', (e) => {
-    if (unsaved() || restoring) {
+    if (unsaved() || storageOp) {
       e.preventDefault();
       e.returnValue = '';
     }
@@ -498,7 +516,7 @@
     return refresh;
   }
   function rollover() {
-    if (!ready || restoring) return;
+    if (!ready || storageOp) return;
     if (readable && !failure) {
       const changed=updateDay();
       if (personal() && (changed || Date.now()>=routineWakeAt)) render();

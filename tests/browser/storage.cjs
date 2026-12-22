@@ -93,6 +93,27 @@ async function closeDialog(p) {
   await p.locator('dialog form[method=dialog] button').click();
 }
 
+async function assertOperationLocked(p) {
+  const close = p.locator('dialog form[method=dialog] button');
+  assert.equal(await close.isDisabled(), true, 'explicit close is disabled while writing');
+  assert.equal(await p.evaluate(() => ['main', 'header'].every(name => document.querySelector(name).inert)), true,
+    'background controls remain inert even if the browser closes the modal');
+  await close.evaluate(button=>button.click());
+  assert.equal(await p.locator('dialog[open]').count(),1,'disabled close button must do nothing');
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await p.keyboard.press('Escape');
+    await p.waitForFunction(() => document.querySelector('dialog').open);
+    assert.equal(await p.evaluate(() => ['main', 'header'].every(name => document.querySelector(name).inert)), true);
+  }
+  // Simulate the native-dismissal fallback independently of Escape prevention.
+  await p.evaluate(()=>{
+    document.querySelector('dialog').close();
+    if(!['main','header'].every(name=>document.querySelector(name).inert)) throw Error('background unlocked during native dismissal');
+  });
+  await p.waitForFunction(()=>document.querySelector('dialog').open);
+  assert.equal(await close.isDisabled(),true);
+}
+
 async function download(p, label = 'JSONを書き出す') {
   const [file] = await Promise.all([
     p.waitForEvent('download'),
@@ -240,11 +261,16 @@ async function main() {
 
     // A write rejected by the adapter behaves like a quota failure, without filling a real disk.
     await p.evaluate(
-      "window.originalWrite=PaletteStore.write; PaletteStore.write=async()=>{throw new DOMException('full','QuotaExceededError')}; void 0",
+      "window.originalWrite=PaletteStore.write; PaletteStore.write=async()=>{await new Promise(resolve=>window.failWrite=resolve);throw new DOMException('full','QuotaExceededError')}; void 0",
     );
     await p.locator('textarea').fill('容量エラー後の入力');
-    await p.getByText('未保存・対処', { exact: true }).waitFor();
+    // A pending background write can fail *after* management opens.
     await p.locator('#storage').click();
+    await p.waitForFunction(()=>typeof window.failWrite==='function');
+    assert.equal(await p.getByText('保存を再試行', { exact: true }).isVisible(), false);
+    await p.evaluate(()=>window.failWrite());
+    await p.getByText('未保存・対処', { exact: true }).waitFor();
+    await p.getByText('保存を再試行', { exact: true }).waitFor();
     assert.equal((await readBackup(p)).note, '容量エラー後の入力');
     // Retry and restore share one write boundary. Hold the retry while a
     // restore candidate is already selected: the dialog must not be dismissible
@@ -268,14 +294,46 @@ async function main() {
       assert.equal(await retry.isDisabled(),true,'retry must be single-flight');
       assert.equal(await commit.isDisabled(),true,'restore must not race a retry');
       assert.equal(await p.locator('input[type=file]').isDisabled(),true);
-      await p.keyboard.press('Escape');
-      assert.equal(await p.locator('dialog[open]').count(),1,'retry cannot replace/reopen a different dialog after closing');
+      await assertOperationLocked(p);
     } finally { await p.evaluate(()=>window.releaseRetry()); }
     await stable(p);
     await closeDialog(p);
     await p.reload();
     await stable(p);
     assert.equal(await p.locator('textarea').inputValue(), '容量エラー後の入力');
+
+    // A failed save spanning midnight has already refreshed the old view
+    // (with yesterday's task still hidden). A successful retry must refresh
+    // it again when it catches up missed daily normalization, immediately.
+    await p.clock.setFixedTime('2027-01-01T12:00:00');
+    const dayFixture = await p.evaluate(()=>{
+      const doc=PaletteData.empty();
+      PaletteData.create(doc,'task','日付変更時の非表示タスク');
+      return doc;
+    });
+    await load(p,dayFixture);
+    await restore(p);
+    await stable(p);
+    await p.evaluate(()=>{
+      window.actualDayWrite=PaletteStore.write;
+      PaletteStore.write=async()=>{throw new DOMException('full','QuotaExceededError');};
+    });
+    await p.locator('#tasks .name').click();
+    await p.getByRole('button',{name:'今日はしない'}).click();
+    await p.getByText('未保存・対処',{exact:true}).waitFor();
+    assert.equal(await p.locator('#tasks .entry').count(),0);
+    await p.clock.setFixedTime('2027-01-02T12:00:00');
+    await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    assert.equal(await p.locator('#tasks .entry').count(),0);
+    await p.evaluate(()=>{PaletteStore.write=window.actualDayWrite;});
+    await p.locator('#storage').click();
+    await p.getByText('保存を再試行',{exact:true}).click();
+    await stable(p);
+    const recovered = await readBackup(p);
+    assert.equal(recovered.events.filter(e=>e.op==='return' && e.target===dayFixture.items[0].id).length,1);
+    assert.equal(await p.locator('#tasks .entry').count(),1,'successful retry must render the resumed task without reloading or refocusing');
+    await closeDialog(p);
+    await p.close();
 
     const denied = await ctx.newPage();
     denied.on('pageerror', (e) => errors.push(String(e)));
@@ -293,6 +351,46 @@ async function main() {
     await denied.locator('#storage').click();
     assert.equal((await readBackup(denied)).note, '拒否後のメモ');
     await denied.close();
+
+    // A previously unreadable, genuinely empty origin needs a real save even
+    // when the user never typed anything. The pending privacy marker must be
+    // persisted and retired only after a successful durable write.
+    const recovery = await ctx.newPage();
+    recovery.setDefaultTimeout(6000);
+    recovery.on('pageerror', (e) => errors.push(String(e)));
+    await recovery.addInitScript(() => {
+      const real = window.indexedDB, marker = 'TaskPalette-pending-mask:' + location.pathname.replace(/\/index\.html$/i, '/');
+      if (!sessionStorage.getItem('qaRecovered')) {
+        localStorage.setItem(marker, 'qa-pending');
+        Object.defineProperty(window, 'indexedDB', {get() {
+          if (!sessionStorage.getItem('qaRecovered')) throw new DOMException('denied','SecurityError');
+          return real;
+        }});
+      }
+    });
+    await recovery.goto(httpUrl.replace('127.0.0.1', 'localhost'));
+    await recovery.getByText('未保存・対処', {exact:true}).waitFor();
+    await recovery.evaluate(()=>sessionStorage.setItem('qaRecovered','yes'));
+    await recovery.locator('#storage').click();
+    await recovery.getByText('保存を再試行', {exact:true}).click();
+    await stable(recovery);
+    const persisted = await recovery.evaluate(async()=>{
+      const db=await PaletteStore.open();
+      try {
+        const row=await PaletteStore.read(db);
+        return {data:row && JSON.parse(row.json), marker:localStorage.getItem('TaskPalette-pending-mask:'+location.pathname.replace(/\/index\.html$/i,'/')), day:PaletteData.day(new Date())};
+      } finally {db.close();}
+    });
+    assert(persisted.data, 'successful retry must save the empty document');
+    assert.equal(persisted.data.settings.privateMode,true);
+    assert.equal(persisted.marker,null);
+    assert.equal(persisted.data.events.filter(e=>e.op==='visit' && e.day===persisted.day).length,1);
+    await closeDialog(recovery);
+    await recovery.reload();
+    await stable(recovery);
+    await recovery.locator('#storage').click();
+    assert.equal((await readBackup(recovery)).settings.privateMode,true);
+    await recovery.close();
 
     // Locally served HTTPS subdirectory, no contact with Pages or IIS.
     const cert = path.join(profile, 'qa.crt');
@@ -395,8 +493,7 @@ async function main() {
       assert.equal(await h.locator('#storage').innerText(),'復元中…');
       assert.equal(await input.isDisabled(),true);
       assert.equal(await apply.isDisabled(),true);
-      await h.keyboard.press('Escape');
-      assert.equal(await h.locator('dialog[open]').count(),1);
+      await assertOperationLocked(h);
     } finally {await h.evaluate(()=>{PaletteStore.write=window.actualRestoreWrite;window.releaseRestore();});}
     await h.getByText('復元しました。',{exact:true}).waitFor();
     await closeDialog(h);
@@ -405,6 +502,45 @@ async function main() {
     await h.reload();
     await stable(h);
     assert.equal(await h.locator('textarea').inputValue(),'新しい候補');
+    // Restore with a versionchange-closed connection and yesterday's hidden
+    // task. Observe the actual write calls: auto-return must be part of the
+    // replacement transaction, not a second write after success is reported.
+    await h.addInitScript(()=>{
+      const tx=IDBDatabase.prototype.transaction;
+      IDBDatabase.prototype.transaction=function(...args){
+        if(this.name==='TaskPalette-vault') window.qaConnection=this;
+        return tx.apply(this,args);
+      };
+    });
+    await h.reload();
+    await stable(h);
+    const previousDay = await h.evaluate(()=>{
+      const now=new Date(); now.setDate(now.getDate()-1);
+      const doc=PaletteData.empty();
+      const task=PaletteData.create(doc,'task','昨日の非表示タスク',now);
+      PaletteData.action(doc,task.id,'hide',now);
+      const actualOpen=PaletteStore.open, actualWrite=PaletteStore.write;
+      window.qaOpenCount=0; window.qaWrites=[];
+      PaletteStore.open=async()=>{window.qaOpenCount++;return actualOpen();};
+      PaletteStore.write=async(...args)=>{
+        window.qaWrites.push(JSON.parse(args[2]));
+        return actualWrite(...args);
+      };
+      window.qaConnection.onversionchange();
+      return doc;
+    });
+    await load(h,previousDay);
+    await restore(h);
+    await stable(h);
+    assert((await h.locator('#tasks').innerText()).includes('昨日の非表示タスク'));
+    const replacement=await h.evaluate(()=>({opens:window.qaOpenCount,writes:window.qaWrites}));
+    assert.equal(replacement.opens,1,'closed connection must be reopened');
+    assert.equal(replacement.writes.length,1,'replacement normalizes previous-day tasks before writing');
+    assert.equal(replacement.writes[0].events.filter(e=>e.op==='return' && e.target===previousDay.items[0].id).length,1);
+    // Restore the expected conflict fixture before continuing the cross-tab test.
+    await load(h,{...exported,note:'新しい候補'});
+    await restore(h);
+    await stable(h);
     const h2 = await page(httpUrl);
     await stable(h2);
     await h.locator('textarea').fill('先');

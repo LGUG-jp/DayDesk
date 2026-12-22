@@ -134,3 +134,64 @@ test('creating after a maximum-safe legacy order does not produce an unreadable 
   assert.deepEqual(old.items.slice().sort(byOrder).map(t=>t.id),[...order,extra.id]);
   assert.deepEqual(D.parse(JSON.stringify(old)),old);
 });
+
+test('backup rejects year zero and signed extended years in civil dates and timestamps', () => {
+  const d = D.empty(), now = new Date('2026-12-20T12:00:00.000Z');
+  D.create(d, 'task', 'タスク', now);
+  D.create(d, 'countdown', '予定', now);
+  const r = D.create(d, 'routine', 'ルーチン', now);
+  D.action(d, r.id, 'complete', now, now.toISOString());
+  for (const value of ['0000-01-01T00:00:00.000Z', '+010000-01-01T00:00:00.000Z', '-000001-01-01T00:00:00.000Z']) {
+    for (const change of [
+      x => x.items[0].created = value,
+      x => x.items[0].updated = value,
+      x => x.items[1].deletedAt = value,
+      x => x.items[2].next = value,
+      x => x.events[0].at = value,
+      x => x.events.at(-1).occurrence = value,
+    ]) {
+      const bad = structuredClone(d);
+      change(bad);
+      assert.throws(() => D.parse(JSON.stringify(bad)), value);
+    }
+  }
+  for (const value of ['0000-01-01', '10000-01-01']) {
+    for (const change of [
+      x => x.items[0].due = value,
+      x => x.items[1].date = value,
+      x => x.items[2].starts = value,
+      x => x.events[0].day = value,
+    ]) {
+      const bad = structuredClone(d);
+      change(bad);
+      assert.throws(() => D.parse(JSON.stringify(bad)), value);
+    }
+  }
+});
+
+test('old routines and derived next timestamps remain readable at both calendar limits', () => {
+  const child = require('node:child_process');
+  for (const timezone of ['Asia/Tokyo', 'America/New_York']) {
+    child.execFileSync(process.execPath, ['-e', `
+      const assert = require('node:assert/strict');
+      const D = require('./js/data.js'), R = require('./js/routine-model.js'), C = require('./js/routine-calendar.js');
+      const now = new Date('2026-12-20T12:00:00.000Z');
+      const d = D.empty();
+      const early = D.create(d, 'routine', '初期', now);
+      const late = D.create(d, 'routine', '末期', now);
+      early.created = '0001-01-01T00:00:00.000Z';
+      late.created = '9999-12-31T23:59:59.999Z';
+      late.time = '23:59';
+      const imported = D.parse(JSON.stringify(d));
+      R.sync(imported, now);
+      assert.deepEqual(imported.items.map(t => t.starts), ['0001-01-01', '9999-12-31']);
+      assert.deepEqual(D.parse(JSON.stringify(imported)), imported);
+      assert.equal(R.describe(imported.items[0], now).day, '0001-01-01');
+      assert.equal(R.describe(imported.items[1], now).day, '9999-12-31');
+      assert.equal(C.plus('0001-01-01', -1), null);
+      assert.equal(C.plus('9999-12-31', 1), null);
+      const civilDate = new Date('0001-06-15T12:00:00');
+      assert.equal(D.day(civilDate), '0001-06-15');
+    `], {cwd: require('node:path').join(__dirname, '..'), env: {...process.env,TZ:timezone}, stdio:'pipe'});
+  }
+});

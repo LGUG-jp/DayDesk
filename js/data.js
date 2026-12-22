@@ -4,7 +4,7 @@ const PaletteData = (() => {
   const iso = (d) => d.toISOString();
   const day = (d) =>
     [
-      d.getFullYear(),
+      String(d.getFullYear()).padStart(4, '0'),
       String(d.getMonth() + 1).padStart(2, '0'),
       String(d.getDate()).padStart(2, '0'),
     ].join('-');
@@ -15,11 +15,12 @@ const PaletteData = (() => {
   const id = (x) => typeof x === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(x);
   const date = (x) =>
     typeof x === 'string' &&
-    /^\d{4}-\d\d-\d\d$/.test(x) &&
+    /^(?!0000)\d{4}-\d\d-\d\d$/.test(x) &&
     Number.isFinite(Date.parse(x)) &&
     new Date(x).toISOString().slice(0, 10) === x;
   const stamp = (x) =>
     typeof x === 'string' &&
+    /^(?!0000)\d{4}-/.test(x) &&
     Number.isFinite(Date.parse(x)) &&
     new Date(x).toISOString() === x;
   const index = (n, max) => Number.isInteger(n) && n >= 0 && n <= max;
@@ -300,6 +301,6 @@ const PaletteData = (() => {
     }
     return d;
   }
-  return { empty, day, date, create, action, visit, parse, replay, completed, uid };
+  return { empty, day, date, stamp, create, action, visit, parse, replay, completed, uid };
 })();
 if (typeof module !== 'undefined') module.exports = PaletteData;
