@@ -270,6 +270,7 @@
   const order = (a, b) => a.order - b.order || a.id.localeCompare(b.id);
   const tasks = taskControls({getDoc: () => doc, commit: () => { mark(); render(); }, button});
   const countdowns=countdownControls({getDoc:()=>doc,commit:()=>{mark();render();},button});
+  const history=historyControls({getDoc:()=>doc,commit:()=>{PaletteRoutines.sync(doc);mark();render();},button});
   let routineWakeAt=Infinity, wakeTimer;
   const routines=routineControls({getDoc:()=>doc,commit:()=>{PaletteRoutines.sync(doc);mark();render();},button});
   function scheduleWake() {
@@ -286,12 +287,8 @@
   }
   function render() {
     if (!personal()) return;
-    const { states, active } = D.replay(doc),
-      items = [...doc.items].sort(order);
-    historyItems = [...active.values()]
-      .filter((e) => e.day === D.day(new Date()))
-      .reverse()
-      .map((e) => e.name);
+    const now=new Date(), replay=D.replay(doc), {states}=replay,
+      items=[...doc.items].sort(order), todayRows=PaletteHistory.project(doc,D.day(now),now,replay);
     hiddenItems = items
       .filter((t) => t.kind === 'task' && !t.deletedAt && states.get(t.id) === 'hidden')
       .map((t) => t.name);
@@ -333,7 +330,8 @@
       '▸ 非表示リスト ' + hiddenItems.length + '件';
     const noteText = textareaValue(doc.note);
     if (!composingNote && $('textarea').value !== noteText) $('textarea').value = noteText;
-    counts();
+    counts(todayRows.length);
+    history.refresh(replay,todayRows,now);
     countdowns.render();
   }
   $('#mode').onchange = () => {
@@ -428,35 +426,7 @@
       : '祝日データが未確認です。祝日調整時は元の指定日で暫定表示します。');
     $('#contents').append(s,info);
   });
-  route($('#history'), 'onclick', () => {
-    show('今日の完了', []);
-    const box = $('#contents');
-    box.replaceChildren();
-    const { states, active } = D.replay(doc),
-      latest = new Map();
-    for (const e of active.values()) latest.set(e.target, e.id);
-    for (const e of [...active.values()]
-      .reverse()
-      .filter((e) => e.day === D.day(new Date()))) {
-      const line = element('p', e.name + ' ');
-      line.prepend(element('span', '● ', 'done-dot'));
-      const item=doc.items.find(t=>t.id===e.target);
-      if (!item?.deletedAt && states.get(e.target) === 'done' && latest.get(e.target) === e.id)
-        line.append(
-          button('取消', () => {
-            const current=doc.items.find(t=>t.id===e.target);
-            if(!current || current.deletedAt){dialog.close();return;}
-            if(current.kind==='routine'){if(!PaletteRoutines.undo(doc,current)){dialog.close();return;}PaletteRoutines.sync(doc);}
-            else D.action(doc, e.target, 'undo');
-            mark();
-            render();
-            dialog.close();
-          }),
-        );
-      box.append(line);
-    }
-    if (!box.childElementCount) box.textContent = '今日の完了はありません。';
-  });
+  route($('#history'), 'onclick', history.open);
   notice.onclick = manage;
   window.addEventListener('beforeunload', (e) => {
     if (unsaved()) {

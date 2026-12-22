@@ -41,6 +41,7 @@ const PaletteData = (() => {
       target: t?.id ?? null,
       op,
       at: iso(now),
+      ...(op === 'complete' ? {localTime: now.toTimeString().slice(0,5)} : {}),
       day: day(now),
       name: t?.name ?? null,
       occurrence,
@@ -102,6 +103,8 @@ const PaletteData = (() => {
           stamp(e.at) &&
           date(e.day),
       );
+      if (e.localTime !== undefined)
+        check(e.op === 'complete' && typeof e.localTime === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(e.localTime));
       seen.add(e.id);
       if (e.op === 'visit') {
         check(

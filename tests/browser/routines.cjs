@@ -144,6 +144,7 @@ async function main() {
     assert((await p.locator('#routine-waiting').innerText()).includes('完了済み'));
     await p.locator('#history').click();
     await click('取消');
+    await close();
     assert((await names()).includes('朝のチェック'));
     assert.equal(await p.locator('output').innerText(), '0');
     await p.locator('#routines .name').filter({ hasText: '朝のチェック' }).click();
