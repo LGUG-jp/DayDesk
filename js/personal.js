@@ -200,6 +200,8 @@
       } finally {
         input.disabled = false;
         lockStorage('');
+        if (dialog.open && (!dialog.contains(document.activeElement) || document.activeElement === dialog))
+          (retry.hidden ? closeButton : retry).focus();
         rollover();
       }
     });
