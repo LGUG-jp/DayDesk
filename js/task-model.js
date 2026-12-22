@@ -20,7 +20,7 @@ const PaletteTasks = (() => {
   function deadline(due, today) {
     if (!due) return null;
     const n = (Date.parse(due)-Date.parse(today))/86400000;
-    if (n<=0) return ['deadline today', n===0?'本日まで！':(-n)+'日超過！'];
+    if (n<=0) return ['deadline today', n===0?'本日まで':(-n)+'日超過'];
     return ['deadline '+(n<=2?'near':n<=7?'soon':'later'), n===1?'明日まで':'あと'+n+'日'];
   }
   function move(d,id,index,now=new Date()) {

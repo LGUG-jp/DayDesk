@@ -6,7 +6,7 @@ test('deadlines compare civil dates across leap day and year boundary',()=>{
   assert.equal(T.deadline(null,'2028-02-29'),null);
   for(const [due,today,label,tone] of [
     ['2028-02-29','2028-02-28','明日まで','near'],['2028-03-01','2028-02-28','あと2日','near'],
-    ['2026-12-31','2027-01-02','2日超過！','today'],['2027-01-01','2027-01-01','本日まで！','today'],
+    ['2026-12-31','2027-01-02','2日超過','today'],['2027-01-01','2027-01-01','本日まで','today'],
     ['2027-01-08','2027-01-01','あと7日','soon'],['2027-01-09','2027-01-01','あと8日','later']])
     assert.deepEqual(T.deadline(due,today),['deadline '+tone,label]);
 });

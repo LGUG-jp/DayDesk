@@ -162,6 +162,7 @@
             '既存データを安全に確認できません。JSON退避後に再読込してください。',
           );
         D.visit(target);
+        PaletteRoutines.sync(target);
         rev = await S.write(db, rev, JSON.stringify(target));
         doc = target;
         readable = true;
@@ -230,6 +231,20 @@
   }
   const order = (a, b) => a.order - b.order || a.id.localeCompare(b.id);
   const tasks = taskControls({getDoc: () => doc, commit: () => { mark(); render(); }, button});
+  let routineWakeAt=Infinity, wakeTimer;
+  const routines=routineControls({getDoc:()=>doc,commit:()=>{PaletteRoutines.sync(doc);mark();render();},button});
+  function scheduleWake() {
+    clearTimeout(wakeTimer);
+    if (!personal() || !Number.isFinite(routineWakeAt)) return;
+    const delay = Math.min(2147483647, Math.max(1, routineWakeAt - Date.now()));
+    wakeTimer = setTimeout(() => {
+      if (Date.now() < routineWakeAt) {
+        scheduleWake();
+        return;
+      }
+      rollover();
+    }, delay);
+  }
   function render() {
     if (!personal()) return;
     const { states, active } = D.replay(doc),
@@ -241,29 +256,23 @@
     hiddenItems = items
       .filter((t) => t.kind === 'task' && !t.deletedAt && states.get(t.id) === 'hidden')
       .map((t) => t.name);
-    waitingItems = items
-      .filter(
-        (t) =>
-          t.kind === 'routine' &&
-          ['done', 'waiting'].includes(states.get(t.id)),
-      )
-      .map((t) => t.name);
     weightTheme = Number(doc.settings.theme === 'piyochiku');
     privateMode = doc.settings.privateMode;
     $('#tasks').replaceChildren();
-    $('#routines').replaceChildren();
+    routineWakeAt=routines.render();
+    scheduleWake();
     for (const t of items.filter(
-      (t) => t.kind !== 'countdown' && states.get(t.id) === 'active',
+      (t) => t.kind === 'task' && !t.deletedAt && states.get(t.id) === 'active',
     )) {
-      const list = t.kind === 'task' ? $('#tasks') : $('#routines');
+      const list = $('#tasks');
       appendRow(
         list,
         t.name,
-        t.kind === 'task' ? PaletteTasks.deadline(t.due, D.day(new Date())) : null,
+        PaletteTasks.deadline(t.due, D.day(new Date())),
       );
       const row = list.lastElementChild;
       row.dataset.itemId = t.id;
-      if (t.kind === 'task') tasks.decorate(row,t);
+      tasks.decorate(row,t);
       row.querySelector('input').onchange = () => {
         const nextId = (row.nextElementSibling || row.previousElementSibling)?.dataset.itemId;
         const now = new Date();
@@ -272,17 +281,16 @@
           t.id,
           'complete',
           now,
-          t.kind === 'routine' ? t.next || now.toISOString() : null,
+          null,
         );
         mark();
         render();
         const next = [...list.children].find((entry) => entry.dataset.itemId === nextId);
-        (next?.querySelector('input') || (t.kind === 'task' ? $('#add input') : $('#new-routine'))).focus();
+        (next?.querySelector('input') || $('#add input')).focus();
       };
     }
     $('#hidden-list').textContent =
       '▸ 非表示リスト ' + hiddenItems.length + '件';
-    $('#waiting').textContent = '▸ 待機中 ' + waitingItems.length + '件';
     const events = items
       .filter((t) => t.kind === 'countdown')
       .sort((a, b) => a.date.localeCompare(b.date) || order(a, b));
@@ -317,6 +325,7 @@
     else {
       privateMode = false;
       weightTheme = 0;
+      routines.reset();clearTimeout(wakeTimer);
       reset();
     }
   };
@@ -342,23 +351,8 @@
     render();
     input.focus();
   });
-  route($('#new-routine'), 'onclick', () => {
-    show('ルーチン追加', ['日次で登録します。']);
-    const f = document.createElement('form'),
-      i = document.createElement('input');
-    i.setAttribute('aria-label', 'ルーチン名');
-    f.append(i, element('button', '追加'));
-    $('#contents').append(f);
-    f.onsubmit = (e) => {
-      e.preventDefault();
-      if (!i.value.trim()) return;
-      D.create(doc, 'routine', i.value.trim());
-      mark();
-      render();
-      dialog.close();
-    };
-    i.focus();
-  });
+  route($('#new-routine'),'onclick',()=>routines.edit());
+  route($('#waiting'),'onclick',routines.toggle);
   const note = $('textarea');
   function noteChanged() {
     if (personal() && doc.note !== note.value) {
@@ -392,7 +386,10 @@
       mark();
       render();
     };
-    $('#contents').append(s);
+    const h=PaletteHolidays.calendar, info=element('p',h
+      ? '祝日：内閣府「国民の祝日について」公式CSV（公共データ利用規約第1.0版）を日付・名称に変換。'+h.first+'～'+h.last+'年、'+h.count+'件。取得 '+h.retrieved+'、変換 '+h.converted+'。'
+      : '祝日データが未確認です。祝日調整時は元の指定日で暫定表示します。');
+    $('#contents').append(s,info);
   });
   route($('#history'), 'onclick', () => {
     show('今日の完了', []);
@@ -406,10 +403,14 @@
       .filter((e) => e.day === D.day(new Date()))) {
       const line = element('p', e.name + ' ');
       line.prepend(element('span', '● ', 'done-dot'));
-      if (states.get(e.target) === 'done' && latest.get(e.target) === e.id)
+      const item=doc.items.find(t=>t.id===e.target);
+      if (!item?.deletedAt && states.get(e.target) === 'done' && latest.get(e.target) === e.id)
         line.append(
           button('取消', () => {
-            D.action(doc, e.target, 'undo');
+            const current=doc.items.find(t=>t.id===e.target);
+            if(!current || current.deletedAt){dialog.close();return;}
+            if(current.kind==='routine'){if(!PaletteRoutines.undo(doc,current)){dialog.close();return;}PaletteRoutines.sync(doc);}
+            else D.action(doc, e.target, 'undo');
             mark();
             render();
             dialog.close();
@@ -458,18 +459,20 @@
     const now = new Date(), day = D.day(now);
     if (day === checkedDay && doc === checkedDoc) return false;
     const restored = PaletteTasks.resume(doc, now);
-    if (D.visit(doc, now) || restored) mark();
+    const synced=PaletteRoutines.sync(doc,now);
+    if (D.visit(doc, now) || restored || synced) mark();
     checkedDay = day;
     checkedDoc = doc;
-    const refresh = displayedDay !== day || restored;
+    const refresh = displayedDay !== day || restored || synced;
     displayedDay = day;
     return refresh;
   }
   function rollover() {
     if (!ready || restoring) return;
     if (readable && !failure) {
-      if (updateDay() && personal()) render();
-    } else if (displayedDay !== D.day(new Date())) {
+      const changed=updateDay();
+      if (personal() && (changed || Date.now()>=routineWakeAt)) render();
+    } else if (displayedDay !== D.day(new Date()) || Date.now()>=routineWakeAt) {
       displayedDay = D.day(new Date());
       if (personal()) render();
     }
