@@ -60,3 +60,29 @@ test('legacy duplicate ranks normalize deterministically on return without touch
     assert.equal(d.items.find(t=>t.id===c.id).updated,c.updated);
   }
 });
+test('due date validation matches schema boundaries and rejects out-of-range or invalid dates',()=>{
+  const d=D.empty(), t=D.create(d,'task','期限テスト',time('2027-01-01'));
+  for(const ok of [null,T.DUE_MIN,'2028-02-29',T.DUE_MAX]){
+    assert.equal(T.validDue(ok),true,String(ok));
+    t.due=ok;
+    assert.equal(D.parse(JSON.stringify(d)).items[0].due,ok);
+    if(ok) assert.ok(Array.isArray(T.deadline(ok,'2027-01-01')));
+    else assert.equal(T.deadline(ok,'2027-01-01'),null);
+  }
+  for(const bad of ['','bad','999-12-31','0000-12-31','2027-02-29','2026-13-01','10000-01-01']){
+    assert.equal(T.validDue(bad),false,String(bad));
+    if(bad!=='0000-12-31'){
+      t.due=bad;
+      assert.throws(()=>D.parse(JSON.stringify(d)),String(bad));
+    }
+  }
+});
+test('tombstoned tasks reject further actions without mutating history',()=>{
+  const d=D.empty(), t=D.create(d,'task','削除テスト',time('2027-01-01'));
+  T.remove(d,t,time('2027-01-01'));
+  const before=d.events.length;
+  assert.throws(()=>D.action(d,t.id,'return',time('2027-01-02')));
+  assert.equal(d.events.length,before);
+  assert.deepEqual(D.parse(JSON.stringify(d)),d);
+});
+

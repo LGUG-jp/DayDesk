@@ -43,7 +43,9 @@ def run(ctx):
     p.locator('#hidden-list').click();p.get_by_role('button',name='今日に戻す').click();close()
     assert counts()==1 and '回答待ち' in row.locator('.task-progress').get_attribute('title')
     row.locator('input').click();assert counts()==0 and p.locator('output').inner_text()=='1'
-    p.locator('#history').click();p.get_by_role('button',name='取消').click();assert counts()==1
+    p.locator('#history').click()
+    assert p.locator('.done-dot').evaluate("e=>getComputedStyle(e).color")=='rgb(65, 129, 67)'
+    p.get_by_role('button',name='取消').click();assert counts()==1
     row.locator('.name').click();p.get_by_role('button',name='削除…').click()
     p.get_by_role('button',name='キャンセル').click();close();assert counts()==1
     for i in range(9): add('予定'+str(i))
@@ -185,7 +187,36 @@ def review_regressions(ctx, url):
     assert row.locator('.name').inner_text()=='架空 A 改'
     assert '回答待ち' in row.locator('.task-progress').get_attribute('title')
     row.locator('.name').click()
-    assert p.get_by_label('締め切り（任意）').input_value()=='2028-02-29', 'untouched due date from restored doc was overwritten'
+    due_input=p.get_by_label('締め切り（任意）')
+    assert due_input.input_value()=='2028-02-29', 'untouched due date from restored doc was overwritten'
+    assert due_input.get_attribute('min')=='0001-01-01' and due_input.get_attribute('max')=='9999-12-31'
+    # IME Enter in edit dialog must not submit prematurely.
+    p.get_by_role('dialog').get_by_label('タスク名').evaluate("""el=>{
+      el.value='変換中';
+      el.dispatchEvent(new CompositionEvent('compositionstart'));
+      el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',isComposing:true,bubbles:true}));
+      el.form.requestSubmit(); el.dispatchEvent(new CompositionEvent('compositionend'));
+    }""")
+    assert p.locator('dialog[open]').count()==1 and row.locator('.name').inner_text()=='架空 A 改'
+    p.get_by_role('dialog').get_by_label('タスク名').fill('架空 A 改')
+    # Reject 5-digit year without writing or altering existing due date.
+    writes=p.evaluate('window.writes')
+    due_input.evaluate("el=>{el.value='10000-01-01';}")
+    p.get_by_role('button',name='保存',exact=True).click()
+    assert p.locator('dialog[open]').count()==1
+    assert '0001-01-01' in p.locator('.task-error').inner_text()
+    assert due_input.get_attribute('aria-invalid')=='true'
+    assert p.evaluate('window.writes')==writes, 'invalid 5-digit year wrote to storage'
+    close()
+    row.locator('.name').click()
+    assert p.get_by_label('締め切り（任意）').input_value()=='2028-02-29', 'invalid due edit mutated stored due'
+    # Partial/invalid date input (validity.badInput) must not silently clear existing due date.
+    due_input=p.get_by_label('締め切り（任意）')
+    due_input.focus();p.keyboard.press('Backspace')
+    if due_input.evaluate('el=>el.validity.badInput'):
+        p.get_by_role('button',name='保存',exact=True).click()
+        assert p.locator('dialog[open]').count()==1 and due_input.get_attribute('aria-invalid')=='true'
+        assert p.evaluate('window.writes')==writes, 'badInput date wrote to storage'
     close()
     row.locator('input').click();ready()
     writes=p.evaluate('window.writes')
@@ -193,6 +224,30 @@ def review_regressions(ctx, url):
     ready()
     assert p.evaluate('window.writes')==writes, 'stale handlers while task is inactive must not write'
     assert p.locator('#tasks .name').all_inner_texts()==['架空B']
+    # Boundary years 0001-01-01 and 9999-12-31 save and reload cleanly, and clearing due still works.
+    for boundary in ('0001-01-01','9999-12-31'):
+        row.locator('.name').click()
+        p.get_by_label('締め切り（任意）').fill(boundary)
+        p.get_by_role('button',name='保存',exact=True).click();ready()
+        p.reload();ready()
+        row.locator('.name').click()
+        assert p.get_by_label('締め切り（任意）').input_value()==boundary
+        close()
+    row.locator('.name').click()
+    p.get_by_label('締め切り（任意）').fill('')
+    p.get_by_role('button',name='保存',exact=True).click();ready()
+    assert row.locator('.badge').count()==0
+    p.reload();ready()
+    assert row.locator('.badge').count()==0
+    # Re-capture stale handlers after reloads to verify removed-ID safety.
+    row.locator('.task-progress').click()
+    p.get_by_role('button',name='回答待ち',exact=True).evaluate('(b)=>{window.applyOldProgress=b.onclick;}')
+    close()
+    row.locator('.name').click()
+    p.get_by_role('dialog').get_by_label('タスク名').fill('削除後')
+    p.locator('form.task-editor').evaluate('f=>{window.applyOldName=f.onsubmit;}')
+    close()
+    p.evaluate(instrument)
     p.locator('#storage').click()
     fresh=p.evaluate('JSON.stringify(PaletteData.empty())')
     p.get_by_label('復元するJSON').set_input_files(dict(name='empty.json',mimeType='application/json',buffer=fresh.encode()))
@@ -204,7 +259,7 @@ def review_regressions(ctx, url):
     assert p.locator('#tasks .name').count()==0
     assert not errors,errors
     p.close()
-    print('PASS review: same-day scans/writes=0, same-day JSON restore, stale dialog identity, inactive/no-op writes=0')
+    print('PASS review: same-day scans/writes=0, same-day JSON restore, due bounds/clear, edit IME, stale dialog identity, inactive/no-op writes=0')
 
 with TemporaryDirectory() as profile,sync_playwright() as w:
     ctx=w.chromium.launch_persistent_context(profile,executable_path=os.environ.get('CHROMIUM_PATH') or None,args=['--no-sandbox','--disable-dev-shm-usage','--disable-gpu'])

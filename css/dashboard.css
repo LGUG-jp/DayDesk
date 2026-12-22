@@ -129,6 +129,8 @@ dialog::backdrop { background:#26361c66 }
 #tasks .drop-after { box-shadow:inset 0 -3px var(--focus) }
 #contents .task-editor { display:grid; gap:10px }
 #contents .task-editor input { margin:0 }
+#contents .task-error { margin:0; color:var(--urgent); font-size:var(--small); font-weight:bold }
+#contents .task-error:empty { display:none }
 #contents .task-actions { display:flex; flex-wrap:wrap; gap:6px }
 #contents .hidden-task { display:flex; align-items:center; gap:8px; justify-content:space-between }
-.done .done-dot { color:#418143 }
+.done-dot { color:#418143 }

@@ -36,19 +36,39 @@ function taskControls({getDoc, commit, button}) {
   }
   function edit(t) {
     const box=contents('タスクの編集'), form=document.createElement('form');
-    form.className='task-editor';
+    form.className='task-editor'; form.noValidate=true;
     const field=(caption,type,value)=>{
       const label=element('label',caption), input=document.createElement('input');
       input.type=type; input.value=value; label.append(input); form.append(label); return input;
     };
     const id=t.id, oldName=t.name.trim(), oldDue=t.due;
     const name=field('タスク名','text',t.name), due=field('締め切り（任意）','date',oldDue||'');
-    name.required=true;
-    const save=element('button','保存'); form.append(save);
+    name.required=true; due.min=PaletteTasks.DUE_MIN; due.max=PaletteTasks.DUE_MAX;
+    const err=element('p','','task-error'); err.setAttribute('role','alert');
+    const setError=(input,text)=>{
+      name.removeAttribute('aria-invalid'); due.removeAttribute('aria-invalid');
+      err.textContent=text;
+      if(input){input.setAttribute('aria-invalid','true');input.focus();}
+    };
+    name.oninput=due.oninput=()=>{if(err.textContent)setError(null,'');};
+    let composing=false, imeEnter=false, imeTimer;
+    const guardEnter=()=>{imeEnter=true;clearTimeout(imeTimer);imeTimer=setTimeout(()=>{imeEnter=false;},0);};
+    name.addEventListener('compositionstart',()=>{composing=true;});
+    name.addEventListener('compositionend',()=>{composing=false;guardEnter();});
+    name.addEventListener('keydown',e=>{
+      if(e.key==='Enter' && (composing || e.isComposing || e.keyCode===229)) guardEnter();
+    });
+    const save=element('button','保存'); form.append(err,save);
     form.onsubmit=e=>{
       e.preventDefault();
+      if(!e?.submitter && (composing || imeEnter)) return;
+      setError(null,'');
       const newName=name.value.trim(), newDue=due.value||null;
-      if(!newName){name.focus();return;}
+      if(!newName){setError(name,'タスク名を入力してください。');return;}
+      if(due.validity?.badInput || !PaletteTasks.validDue(newDue)){
+        setError(due,`締め切りは ${PaletteTasks.DUE_MIN}〜${PaletteTasks.DUE_MAX} の有効な日付で入力してください。`);
+        return;
+      }
       const live=activeTask(id)?.t;
       const changeName=live && newName!==oldName && newName!==live.name;
       const changeDue=live && newDue!==oldDue && newDue!==live.due;
@@ -83,7 +103,7 @@ function taskControls({getDoc, commit, button}) {
   }
   function shift(t,step) {
     const rows=PaletteTasks.active(getDoc()), i=rows.findIndex(x=>x.id===t.id);
-    if(PaletteTasks.move(getDoc(),t.id,i+step)){commit();focusRow(t.id,'.task-grip');}
+    if(i>=0 && PaletteTasks.move(getDoc(),t.id,i+step)){commit();focusRow(t.id,'.task-grip');}
   }
   function decorate(row,t) {
     const control=(name,fn,cls)=>{
@@ -96,10 +116,10 @@ function taskControls({getDoc, commit, button}) {
     const weight=control('重さ：'+(weights[t.weight]||'未設定'),()=>choose(t,'weight'),'task-weight');
     weight.append(t.weight===null?'◇':weightIcon(t.weight));
     const grip=control('並び替え（上下キーでも移動）',()=>{
-      const box=contents('並び替え'), rows=PaletteTasks.active(getDoc());
+      const box=contents('並び替え'), rows=PaletteTasks.active(getDoc()), pos=rows.findIndex(x=>x.id===t.id);
       for(const [label,delta] of [['上へ',-1],['下へ',1]]){
         const b=button(label,()=>{dialog.close();shift(t,delta);});
-        b.disabled=!rows[rows.findIndex(x=>x.id===t.id)+delta];box.append(b);
+        b.disabled=pos<0 || !rows[pos+delta];box.append(b);
       }
     },'task-grip');
     grip.textContent='⠿';grip.draggable=true;
@@ -165,7 +185,7 @@ function taskControls({getDoc, commit, button}) {
       const p=element('p','','hidden-task');
       p.append(element('span',t.name),button('今日に戻す',()=>{
         if(PaletteTasks.returnTask(getDoc(),t.id)) commit();
-        hidden();box.querySelector('button')?.focus();
+        hidden();(box.querySelector('button')||dialog.querySelector('button'))?.focus();
       }));box.append(p);
     }
     if(!box.childElementCount)box.textContent='非表示のタスクはありません。';

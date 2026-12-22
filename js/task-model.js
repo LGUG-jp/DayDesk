@@ -1,6 +1,8 @@
 // Task commands operate on the #5 document; storage and DOM are deliberately absent.
 const PaletteTasks = (() => {
   const D = typeof module === 'undefined' ? PaletteData : require('./data.js');
+  const DUE_MIN = '0001-01-01', DUE_MAX = '9999-12-31';
+  const validDue = due => due === null || (D.date(due) && due >= DUE_MIN && due <= DUE_MAX);
   const byOrder = (a,b) => a.order-b.order || a.id.localeCompare(b.id);
   const ordered = d => d.items.filter(t=>t.kind==='task' && !t.deletedAt).sort(byOrder);
   function active(d) {
@@ -58,6 +60,6 @@ const PaletteTasks = (() => {
     if(changed) normalizeDuplicates(d,now);
     return changed;
   }
-  return {active,deadline,move,remove,returnTask,resume};
+  return {DUE_MIN,DUE_MAX,validDue,active,deadline,move,remove,returnTask,resume};
 })();
 if(typeof module!=='undefined') module.exports=PaletteTasks;

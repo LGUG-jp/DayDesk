@@ -172,7 +172,11 @@ const PaletteData = (() => {
   }
   function action(d, key, op, now = new Date(), occurrence = null) {
     const t = d.items.find((x) => x.id === key);
-    check(t && ['complete', 'undo', 'hide', 'return', 'skip'].includes(op));
+    check(
+      t &&
+        !t.deletedAt &&
+        ['complete', 'undo', 'hide', 'return', 'skip'].includes(op),
+    );
     const prev =
       op === 'undo'
         ? completed(d)
@@ -263,6 +267,6 @@ const PaletteData = (() => {
     }
     return d;
   }
-  return { empty, day, create, action, visit, parse, replay, completed, uid };
+  return { empty, day, date, create, action, visit, parse, replay, completed, uid };
 })();
 if (typeof module !== 'undefined') module.exports = PaletteData;
