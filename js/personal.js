@@ -245,6 +245,8 @@
       rollover();
     }, delay);
   }
+  // textarea exposes LF even when a restored JSON note contains CRLF or bare CR.
+  const textareaValue = (text) => text.replace(/\r\n?/g, '\n');
   function render() {
     if (!personal()) return;
     const { states, active } = D.replay(doc),
@@ -299,7 +301,7 @@
       (Date.parse(t.date) - Date.parse(D.day(new Date()))) / 86400000,
       t.iconId,
     ]);
-    const noteText = doc.note.replace(/\r\n?/g, '\n');
+    const noteText = textareaValue(doc.note);
     if (!composingNote && $('textarea').value !== noteText) $('textarea').value = noteText;
     counts();
     drawPlans();
@@ -358,7 +360,7 @@
   route($('#waiting'),'onclick',routines.toggle);
   const note = $('textarea');
   function noteChanged() {
-    if (personal() && doc.note !== note.value) {
+    if (personal() && textareaValue(doc.note) !== note.value) {
       doc.note = note.value;
       mark(true);
     }

@@ -163,6 +163,27 @@ with sync_playwright() as w:
     p.clock.fast_forward(60_000)
     assert note.evaluate("el => [document.activeElement === el, el.selectionStart, el.selectionEnd]") == [True, 3, 3]
 
+    # Merely leaving an unedited restored CRLF note must not create a new storage
+    # generation and block a legitimate edit in another already-open tab.
+    stable(p)
+    other = ctx.new_page()
+    other.clock.install(time=datetime.fromisoformat("2026-12-23T00:06:00+09:00"))
+    other.goto(ROOT)
+    stable(other)
+    other_note = other.get_by_role("textbox", name="メモ", exact=True)
+    assert other_note.input_value() == "CRLF行1\n\nCRLF行3"
+    note.focus()
+    note.blur()
+    stable(p)
+    other_note.fill("他タブで追記したメモ")
+    other_note.blur()
+    other.wait_for_function("document.querySelector('#storage').textContent !== '保存中…'", polling=50)
+    assert other.locator("#storage").text_content() == "保存・復元", other.locator("#storage").get_attribute("title")
+    other.close()
+    p.reload()
+    stable(p)
+    assert note.input_value() == "他タブで追記したメモ"
+
     # 8. 100 lines + long unbroken URL: wraps internally, scrolls internally, 5-card geometry unchanged.
     long_lines = "\n".join(
         [f"{i:03d}行目：定例連絡と確認事項のメモ" for i in range(1, 100)]
