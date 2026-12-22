@@ -165,6 +165,16 @@ async function main() {
     await p.evaluate(()=>window.oldRoutineUndo.click());
     await assertRows(3); await count(3);
     await close();
+    // The next occurrence has already appeared. Delaying its configured time
+    // cannot retroactively make the previous completion eligible for cancellation.
+    await p.locator('#routines .name').filter({hasText:routineName}).click();
+    await p.getByLabel('出現時刻',{exact:true}).fill('12:00');
+    await button('保存').click(); await ready();
+    await count(3); await show(); await assertRows(3);
+    assert.equal(await undo(rows().filter({hasText:routineName})).count(),0,
+      'delaying an already-released next occurrence must not re-enable the old completion cancellation');
+    await close();
+    await setTime(moment(day2,'12:00'));
     // Editing and deleting the now-active routine must not rewrite immutable history.
     await p.locator('#routines .name').filter({hasText:routineName}).click();
     await p.getByLabel('ルーチン名',{exact:true}).fill('架空の改名後ルーチン');

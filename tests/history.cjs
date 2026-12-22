@@ -141,3 +141,55 @@ test('empty and large projections share replay without touching event log or mut
   assert.equal(d.items.at(-1).name,'架空の作業 4999');
   assert.equal(d.events.at(-1).name,'架空の作業 4999');
 });
+
+test('editing an already released routine cannot reopen undo of its preceding completion', () => {
+  const d=D.empty();
+  const opts={...C.defaults(),time:'12:00'};
+  const nextOpts={...opts,time:'15:00'};
+  const r=R.add(d,'前日持越',opts,time('2027-02-28','08:00:00'));
+  assert.ok(R.take(d,r,'complete',now));
+  const first=rows(d)[0];
+  assert.equal(first.canUndo,true);
+  const release=time(today,'12:01:00');
+  assert.equal(R.describe(r,release).active,true);
+  assert.equal(rows(d,today,release)[0].canUndo,false);
+  // Preview can model a future schedule but must not mutate the live row/history.
+  const before=JSON.stringify(d), preview={...r};
+  assert.ok(R.edit(preview,r.name,nextOpts,release));
+  assert.equal(R.describe(preview,release).active,false);
+  assert.equal(JSON.stringify(d),before);
+  // A no-op save does not invent an event or update a timestamp.
+  assert.equal(R.editDocument(d,r,r.name,opts,release),false);
+  assert.equal(JSON.stringify(d),before);
+  assert.ok(R.editDocument(d,r,r.name,nextOpts,release));
+  assert.equal(R.describe(r,release).active,false);
+  assert.equal(d.events.at(-1).op,'return');
+  const record=rows(d,today,release)[0];
+  assert.equal(record.id,first.id);
+  assert.equal(record.canUndo,false);
+  assert.equal(H.undo(d,first.id,release),false);
+  const restored=D.parse(JSON.stringify(d)), item=restored.items[0];
+  assert.equal(H.undo(restored,first.id,release),false);
+  assert.equal(rows(restored,today,release).length,1);
+  // No duplicated release event during later edits while waiting.
+  const events=restored.events.length;
+  assert.ok(R.editDocument(restored,item,'設定変更後',{...opts,time:'16:00'},release));
+  assert.equal(restored.events.length,events);
+  assert.ok(R.take(restored,item,'complete',time(today,'16:01:00')));
+  assert.equal(rows(restored,today,time(today,'16:01:00')).length,2);
+  assert.equal(rows(restored,today,time(today,'16:01:00'))[0].name,'設定変更後');
+  assert.equal(H.undo(restored,first.id,time(today,'16:01:00')),false);
+  assert.equal(restored.events.filter(e=>e.op==='return').length,1);
+});
+
+test('editing a routine before next release does not block the preceding completion undo', () => {
+  const d=D.empty(), opts={...C.defaults(),time:'12:00'};
+  const r=R.add(d,'前日持越',opts,time('2027-02-28','08:00:00'));
+  assert.ok(R.take(d,r,'complete',now));
+  const first=rows(d)[0];
+  assert.ok(R.editDocument(d,r,'名称変更',{...opts,time:'15:00'},now));
+  assert.equal(d.events.filter(e=>e.op==='return').length,0);
+  assert.equal(rows(d)[0].canUndo,true);
+  assert.ok(H.undo(d,first.id,now));
+  assert.equal(rows(d).length,0);
+});
