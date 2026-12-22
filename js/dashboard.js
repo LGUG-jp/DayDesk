@@ -88,10 +88,10 @@ function show(title, lines) {
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
 }
-function counts() {
+function counts(doneCount=historyItems.length) {
   $('#task-count').textContent = $('#tasks').childElementCount + '件';
   $('#routine-count').textContent = $('#routines').childElementCount + '件';
-  $('output').textContent = historyItems.length;
+  $('output').textContent = doneCount;
 }
 function appendRow(list, name, badge, traits) {
   const row = element('div','','entry');

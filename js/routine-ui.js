@@ -199,7 +199,7 @@ function routineControls({ getDoc, commit, button }) {
       }
       if (old) {
         const t = live(id);
-        if (!t || !R.edit(t, name.value, opts())) {
+        if (!t || !R.editDocument(getDoc(), t, name.value, opts())) {
           dialog.close();
           return;
         }

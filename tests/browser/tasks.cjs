@@ -82,6 +82,7 @@ async function run(ctx) {
   await p.locator('#history').click();
   assert.equal(await p.locator('.done-dot').evaluate(e => getComputedStyle(e).color), 'rgb(65, 129, 67)');
   await p.getByRole('button', { name: '取消' }).click();
+  await close();
   assert.equal(await counts(), 1);
   await row.locator('.name').click();
   await p.getByRole('button', { name: '削除…' }).click();

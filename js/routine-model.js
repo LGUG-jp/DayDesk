@@ -229,6 +229,16 @@ const PaletteRoutines = (() => {
     t.updated = now.toISOString();
     return true;
   }
+  // A real edit after automatic release must retain that transition even when
+  // the new schedule pushes the active occurrence back into the waiting list.
+  // Preview uses the pure item edit on a copy and never records a transition.
+  function editDocument(d, t, name, opts, now = new Date(), cal = defaultCal) {
+    if (!d.items.includes(t) || t.kind !== 'routine' || t.deletedAt) return false;
+    const released = describe(t, now, cal).active;
+    if (!edit(t, name, opts, now)) return false;
+    if (released && D.replay(d).states.get(t.id) === 'done') D.action(d, t.id, 'return', now);
+    return true;
+  }
   function list(d, now = new Date(), cal = defaultCal) {
     const all = d.items
       .filter((t) => t.kind === 'routine' && !t.deletedAt)
@@ -300,6 +310,6 @@ const PaletteRoutines = (() => {
     }
     return changed;
   }
-  return { initialize, add, edit, describe, list, move, take, revive, undo, sync };
+  return { initialize, add, edit, editDocument, describe, list, move, take, revive, undo, sync };
 })();
 if (typeof module !== 'undefined') module.exports = PaletteRoutines;

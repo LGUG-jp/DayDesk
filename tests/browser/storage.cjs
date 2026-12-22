@@ -173,6 +173,7 @@ async function main() {
     assert.equal(await p.locator('textarea').inputValue(), '二行\nメモ');
     await p.locator('#history').click();
     await p.getByRole('button', { name: '取消' }).click();
+    await closeDialog(p);
     await stable(p);
     assert.equal(await p.locator('output').innerText(), '0');
 

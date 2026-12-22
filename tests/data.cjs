@@ -86,3 +86,14 @@ test('midnight produces two usage days; memo body is not in history', () => {
   );
   assert(!JSON.stringify(d.events).includes(d.note));
 });
+
+test('completion remembers the original wall-clock minute; legacy v1 events need no migration', () => {
+  const d=D.empty(), now=new Date(2028,1,29,9,5), t=D.create(d,'task','架空の予定',now);
+  D.action(d,t.id,'complete',now);
+  assert.equal(d.events.at(-1).localTime,'09:05');
+  assert.equal(D.parse(JSON.stringify(d)).events.at(-1).localTime,'09:05');
+  d.events.at(-1).localTime='29:99';
+  assert.throws(()=>D.parse(JSON.stringify(d)));
+  delete d.events.at(-1).localTime;
+  assert.equal(D.parse(JSON.stringify(d)).events.at(-1).localTime,undefined);
+});
