@@ -49,15 +49,17 @@
   function status() {
     notice.textContent = !ready
       ? '読込中'
-      : failure
-        ? '未保存・対処'
-        : unsaved()
-          ? '保存中…'
-          : '保存・復元';
+      : restoring
+        ? '復元中…'
+        : failure
+          ? '未保存・対処'
+          : unsaved()
+            ? '保存中…'
+            : '保存・復元';
     notice.title = failure || '端末内保存・JSONバックアップ';
     if ($('#store-status'))
       $('#store-status').textContent =
-        failure || (unsaved() ? '保存中…' : '端末内に保存済み');
+        restoring ? '復元中…' : failure || (unsaved() ? '保存中…' : '端末内に保存済み');
   }
   const mark = (debounce = false) => {
     revision++;
@@ -147,9 +149,17 @@
           '端末内データを読み込めませんでした。元の保存内容は維持しています。書き出されるのは画面内のデータです。正常なバックアップを選び、確認して置き換えられます。',
         ),
       );
+    let retry;
     if (failure && !corrupt)
       box.append(
-        button('保存を再試行', async () => {
+        retry = button('保存を再試行', async () => {
+          if (input.disabled || restoring) return;
+          // Retry uses the same write coordinator as restore. Keep this
+          // dialog alive and prevent other replacement operations until it settles.
+          retry.disabled = commit.disabled = input.disabled = true;
+          candidate = null;
+          ++seq;
+          input.value = preview.textContent = '';
           try {
             if (!readable || S.closed(db)) {
               db = await S.open();
@@ -168,6 +178,8 @@
           } catch (e) {
             failure = e.message;
             status();
+          } finally {
+            retry.disabled = input.disabled = false;
           }
         }),
       );
@@ -178,8 +190,10 @@
     const preview = element('p', typeof result === 'string' ? result : '');
     preview.setAttribute('role', 'status');
     const commit = button('全件を置き換える', async () => {
-      if (!candidate || restoring) return;
+      if (!candidate || restoring || input.disabled) return;
       restoring = true;
+      if (retry) retry.disabled = true;
+      status();
       const target = candidate;
       candidate = null;
       commit.disabled = input.disabled = true;
@@ -211,6 +225,7 @@
         preview.textContent = '復元しませんでした。 ' + e.message;
       }
       restoring = false;
+      if (retry) retry.disabled = false;
       input.disabled = false;
       input.value = '';
       rollover();
@@ -228,7 +243,7 @@
           return;
         }
         const result = D.parse(await file.text());
-        if (token !== seq || !input.isConnected) return;
+        if (token !== seq || !input.isConnected || input.disabled) return;
         candidate = result;
         const n = (k) => result.items.filter((x) => x.kind === k).length;
         preview.textContent =
@@ -247,7 +262,7 @@
             ? '現在の目隠しを維持します。再表示はカードの目のボタンで行えます。' : '');
         commit.disabled = false;
       } catch {
-        if (token === seq)
+        if (token === seq && input.isConnected && !input.disabled)
           preview.textContent =
             '復元しませんでした。JSONの形式・版・参照を確認してください。';
       }
@@ -429,7 +444,7 @@
   route($('#history'), 'onclick', history.open);
   notice.onclick = manage;
   window.addEventListener('beforeunload', (e) => {
-    if (unsaved()) {
+    if (unsaved() || restoring) {
       e.preventDefault();
       e.returnValue = '';
     }

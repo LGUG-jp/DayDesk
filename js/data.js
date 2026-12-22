@@ -54,6 +54,15 @@ const PaletteData = (() => {
     event(d, 'visit', null, now);
     return true;
   }
+  function nextOrder(d) {
+    const next = d.items.reduce((m, i) => Math.max(m, i.order), -1) + 1;
+    if (Number.isSafeInteger(next)) return next;
+    // A valid imported order can be at MAX_SAFE_INTEGER. Compact only in
+    // that case, preserving the existing order (including ties and tombstones).
+    const ordered = [...d.items].sort((a,b) => a.order-b.order || a.id.localeCompare(b.id));
+    ordered.forEach((t,i) => { t.order=i; });
+    return ordered.length;
+  }
   function create(d, kind, name, now = new Date()) {
     check(
       ['task', 'routine', 'countdown'].includes(kind) &&
@@ -66,7 +75,7 @@ const PaletteData = (() => {
       name,
       created: iso(now),
       updated: iso(now),
-      order: d.items.reduce((m, i) => Math.max(m, i.order), -1) + 1,
+      order: nextOrder(d),
     };
     if (kind === 'task')
       Object.assign(t, { priority: 1, progress: 0, weight: null, due: null });
@@ -278,6 +287,12 @@ const PaletteData = (() => {
         default:
           check(false);
       }
+    }
+    if (d.settings.routineOrder !== undefined) {
+      // Deletion retains the item as a tombstone; an old daily rank can still
+      // reference it, but must not reference absent IDs or a different kind.
+      const routineIds = new Set(d.items.filter(t => t.kind === 'routine').map(t => t.id));
+      check(d.settings.routineOrder.ids.every(key => routineIds.has(key)));
     }
     const {states} = replay(d);
     for (const t of d.items) {

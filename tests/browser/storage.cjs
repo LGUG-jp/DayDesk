@@ -246,8 +246,31 @@ async function main() {
     await p.getByText('未保存・対処', { exact: true }).waitFor();
     await p.locator('#storage').click();
     assert.equal((await readBackup(p)).note, '容量エラー後の入力');
-    await p.evaluate('PaletteStore.write=window.originalWrite; void 0');
-    await p.getByText('保存を再試行', { exact: true }).click();
+    // Retry and restore share one write boundary. Hold the retry while a
+    // restore candidate is already selected: the dialog must not be dismissible
+    // and its file/commit controls must not allow a competing restore.
+    await p.locator('input[type=file]').setInputFiles({
+      name: 'retry-candidate.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({...exported, note:'架空の置換候補'})),
+    });
+    const commit = p.getByText('全件を置き換える', {exact:true});
+    await p.waitForFunction(() => [...document.querySelectorAll('button')].some(b => b.textContent==='全件を置き換える' && !b.disabled));
+    await p.evaluate(() => {
+      PaletteStore.write=async (...args)=>{
+        await new Promise(resolve=>{window.releaseRetry=resolve;});
+        return window.originalWrite(...args);
+      };
+    });
+    const retry=p.getByText('保存を再試行',{exact:true});
+    await retry.click();
+    await p.waitForFunction(()=>typeof window.releaseRetry==='function');
+    try {
+      assert.equal(await retry.isDisabled(),true,'retry must be single-flight');
+      assert.equal(await commit.isDisabled(),true,'restore must not race a retry');
+      assert.equal(await p.locator('input[type=file]').isDisabled(),true);
+      await p.keyboard.press('Escape');
+      assert.equal(await p.locator('dialog[open]').count(),1,'retry cannot replace/reopen a different dialog after closing');
+    } finally { await p.evaluate(()=>window.releaseRetry()); }
     await stable(p);
     await closeDialog(p);
     await p.reload();
@@ -330,6 +353,58 @@ async function main() {
     await h.reload();
     await stable(h);
     assert.equal(await h.locator('textarea').inputValue(), exported.note);
+
+    // A stale asynchronously read file must not replace the latest selection.
+    await h.locator('#storage').click();
+    const input=h.locator('input[type=file]');
+    const apply=h.getByText('全件を置き換える',{exact:true});
+    const payload=(name,note)=>({name,mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...exported,note}))});
+    await h.evaluate(()=>{
+      window.realFileText=File.prototype.text;
+      File.prototype.text=async function(){
+        const slow=this.name==='slow.json';
+        if(slow) await new Promise(resolve=>{window.releaseFile=resolve;});
+        const text=await window.realFileText.call(this);
+        if(slow) window.staleReadDone=true;
+        return text;
+      };
+    });
+    await input.setInputFiles(payload('slow.json','古い候補'));
+    await h.waitForFunction(()=>typeof window.releaseFile==='function');
+    await input.setInputFiles(payload('new.json','新しい候補'));
+    await h.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent==='全件を置き換える'&&!b.disabled));
+    await h.evaluate(()=>window.releaseFile());
+    await h.waitForFunction(()=>window.staleReadDone);
+    assert.equal(await h.getByText(/メモ 5文字、履歴/).count(),1);
+    await h.evaluate(()=>{File.prototype.text=window.realFileText;});
+    // Clearing the selection invalidates the parsed candidate.
+    await input.setInputFiles([]);
+    assert.equal(await apply.isDisabled(),true);
+    await input.setInputFiles(payload('new.json','新しい候補'));
+    await h.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent==='全件を置き換える'&&!b.disabled));
+    await h.evaluate(()=>{
+      window.actualRestoreWrite=PaletteStore.write;
+      PaletteStore.write=async (...args)=>{
+        await new Promise(resolve=>{window.releaseRestore=resolve;});
+        return window.actualRestoreWrite(...args);
+      };
+    });
+    await apply.click();
+    await h.waitForFunction(()=>typeof window.releaseRestore==='function');
+    try {
+      assert.equal(await h.locator('#storage').innerText(),'復元中…');
+      assert.equal(await input.isDisabled(),true);
+      assert.equal(await apply.isDisabled(),true);
+      await h.keyboard.press('Escape');
+      assert.equal(await h.locator('dialog[open]').count(),1);
+    } finally {await h.evaluate(()=>{PaletteStore.write=window.actualRestoreWrite;window.releaseRestore();});}
+    await h.getByText('復元しました。',{exact:true}).waitFor();
+    await closeDialog(h);
+    await stable(h);
+    assert.equal(await h.locator('textarea').inputValue(),'新しい候補');
+    await h.reload();
+    await stable(h);
+    assert.equal(await h.locator('textarea').inputValue(),'新しい候補');
     const h2 = await page(httpUrl);
     await stable(h2);
     await h.locator('textarea').fill('先');
