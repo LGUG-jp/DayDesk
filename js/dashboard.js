@@ -6,7 +6,6 @@ const routineNames = ['月次レポートの作成','週間予定の確認','定
 const trips = ['温泉旅行','冬の旅行','ライブ','誕生日','お花見','春の旅行'];
 const tripIcons = ['onsen','new-year','microphone','cake','sakura','train'].map(id => 'event-'+id);
 const statuses = ['未着手','着手中','保留中','回答待ち'];
-const priorities = ['余裕があれば','通常','必達'];
 const weights = ['ライト','ミドル','ヘビー','超ヘビー'];
 let weightTheme = 0;
 const dates = [5,11,26,32,98,112];
@@ -111,7 +110,6 @@ function appendRow(list, name, badge, traits) {
   label.onclick = () => show('全文',[name,badge?.[1] || '']);
   row.append(check,label);
   if (traits) {
-    row.classList.add('priority-'+traits.priority);
     const status = element('span','','status-dot status-'+traits.status);
     status.title = statuses[traits.status];
     status.setAttribute('role','img');
@@ -119,7 +117,7 @@ function appendRow(list, name, badge, traits) {
     check.before(status);
     row.dataset.weight = traits.weight;
     row.append(weightIcon(traits.weight));
-    label.onclick = () => show('全文',[name,badge?.[1] || '',priorities[traits.priority],statuses[traits.status],weights[traits.weight]]);
+    label.onclick = () => show('全文',[name,badge?.[1] || '',statuses[traits.status],weights[traits.weight]]);
   }
   if (badge) row.append(element('span',badge[1],'badge '+badge[0]));
   list.append(row);
@@ -189,7 +187,7 @@ function reset() {
   $('#waiting').textContent = '▸　待機中　'+waitingItems.length+'件';
   $('#tasks').replaceChildren();
   $('#routines').replaceChildren();
-  sample(taskNames).forEach((name,i) => appendRow($('#tasks'),name,deadlines[i] && ['deadline '+deadlines[i][0],deadlines[i][1]],{priority:[2,1,1,0][i%4],status:i%4,weight:[3,0,2,1][i%4]}));
+  sample(taskNames).forEach((name,i) => appendRow($('#tasks'),name,deadlines[i] && ['deadline '+deadlines[i][0],deadlines[i][1]],{status:i%4,weight:[3,0,2,1][i%4]}));
   sample(routineNames).forEach((name,i) => appendRow($('#routines'),name,['',['毎月21日','毎週月曜','毎週水曜'][i] || '毎日']));
   plans = sample(trips).map((name,i) => [name,dates[i] ?? i+110,tripIcons[i%tripIcons.length]]);
   $('textarea').value = sample(['水曜の会議は第2会議室','帰りにコーヒー豆']).join('\n');

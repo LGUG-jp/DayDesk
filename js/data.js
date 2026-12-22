@@ -172,7 +172,11 @@ const PaletteData = (() => {
   }
   function action(d, key, op, now = new Date(), occurrence = null) {
     const t = d.items.find((x) => x.id === key);
-    check(t && ['complete', 'undo', 'hide', 'return', 'skip'].includes(op));
+    check(
+      t &&
+        !t.deletedAt &&
+        ['complete', 'undo', 'hide', 'return', 'skip'].includes(op),
+    );
     const prev =
       op === 'undo'
         ? completed(d)
@@ -219,7 +223,8 @@ const PaletteData = (() => {
       switch (t.kind) {
         case 'task':
           check(
-            index(t.priority, 2) &&
+            (t.deletedAt === undefined || stamp(t.deletedAt)) &&
+              index(t.priority, 2) &&
               index(t.progress, 3) &&
               (t.weight === null || index(t.weight, 3)) &&
               (t.due === null || date(t.due)),
@@ -256,9 +261,12 @@ const PaletteData = (() => {
           check(false);
       }
     }
-    replay(d);
+    const {states} = replay(d);
+    for (const t of d.items) {
+      if (t.deletedAt !== undefined) check(t.kind === 'task' && states.get(t.id) === 'hidden');
+    }
     return d;
   }
-  return { empty, day, create, action, visit, parse, replay, completed, uid };
+  return { empty, day, date, create, action, visit, parse, replay, completed, uid };
 })();
 if (typeof module !== 'undefined') module.exports = PaletteData;

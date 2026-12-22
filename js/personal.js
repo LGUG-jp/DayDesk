@@ -229,6 +229,7 @@
     el[prop] = (e) => (personal() ? fn(e) : mock?.call(el, e));
   }
   const order = (a, b) => a.order - b.order || a.id.localeCompare(b.id);
+  const tasks = taskControls({getDoc: () => doc, commit: () => { mark(); render(); }, button});
   function render() {
     if (!personal()) return;
     const { states, active } = D.replay(doc),
@@ -238,7 +239,7 @@
       .reverse()
       .map((e) => e.name);
     hiddenItems = items
-      .filter((t) => states.get(t.id) === 'hidden')
+      .filter((t) => t.kind === 'task' && !t.deletedAt && states.get(t.id) === 'hidden')
       .map((t) => t.name);
     waitingItems = items
       .filter(
@@ -258,19 +259,11 @@
       appendRow(
         list,
         t.name,
-        t.kind === 'task' && t.due ? ['deadline', t.due] : null,
+        t.kind === 'task' ? PaletteTasks.deadline(t.due, D.day(new Date())) : null,
       );
       const row = list.lastElementChild;
       row.dataset.itemId = t.id;
-      if (t.kind === 'task') {
-        row.classList.add('priority-' + t.priority);
-        const dot = element('span', '', 'status-dot status-' + t.progress);
-        dot.title = statuses[t.progress];
-        dot.setAttribute('role', 'img');
-        dot.setAttribute('aria-label', dot.title);
-        row.prepend(dot);
-        if (t.weight !== null) row.querySelector('.name').after(weightIcon(t.weight));
-      }
+      if (t.kind === 'task') tasks.decorate(row,t);
       row.querySelector('input').onchange = () => {
         const nextId = (row.nextElementSibling || row.previousElementSibling)?.dataset.itemId;
         const now = new Date();
@@ -327,10 +320,22 @@
       reset();
     }
   };
+  route($('#hidden-list'), 'onclick', tasks.hidden);
+  // Do not interpret the Enter accepting an IME candidate as an implicit submit.
+  const quickInput = $('#add input');
+  let composing = false, imeEnter = false, imeTimer;
+  function guardEnter() {
+    imeEnter = true; clearTimeout(imeTimer); imeTimer = setTimeout(()=>{imeEnter=false;},0);
+  }
+  quickInput.addEventListener('compositionstart',()=>{composing=true;});
+  quickInput.addEventListener('compositionend',()=>{composing=false;guardEnter();});
+  quickInput.addEventListener('keydown',e=>{
+    if(e.key==='Enter' && (composing || e.isComposing || e.keyCode===229)) guardEnter();
+  });
   route($('#add'), 'onsubmit', (e) => {
     e.preventDefault();
     const input = $('#add input');
-    if (!input.value.trim()) return;
+    if (composing || imeEnter || !input.value.trim()) return;
     D.create(doc, 'task', input.value.trim());
     input.value = '';
     mark();
@@ -400,6 +405,7 @@
       .reverse()
       .filter((e) => e.day === D.day(new Date()))) {
       const line = element('p', e.name + ' ');
+      line.prepend(element('span', '● ', 'done-dot'));
       if (states.get(e.target) === 'done' && latest.get(e.target) === e.id)
         line.append(
           button('取消', () => {
@@ -420,6 +426,7 @@
       e.returnValue = '';
     }
   });
+  let displayedDay, checkedDay, checkedDoc;
   async function init() {
     document.querySelector('main').inert = true;
     document.querySelector('header').inert = true;
@@ -441,18 +448,34 @@
         '端末内保存を利用できません。既存データは上書きしません。 ' + e.message;
     }
     ready = true;
-    if (readable && !failure && D.visit(doc)) mark();
+    if (readable && !failure) updateDay();
     render();
     status();
     document.querySelector('main').inert = false;
     document.querySelector('header').inert = false;
   }
+  function updateDay() {
+    const now = new Date(), day = D.day(now);
+    if (day === checkedDay && doc === checkedDoc) return false;
+    const restored = PaletteTasks.resume(doc, now);
+    if (D.visit(doc, now) || restored) mark();
+    checkedDay = day;
+    checkedDoc = doc;
+    const refresh = displayedDay !== day || restored;
+    displayedDay = day;
+    return refresh;
+  }
   function rollover() {
-    if (ready && !restoring && readable && !failure && D.visit(doc)) {
-      mark();
+    if (!ready || restoring) return;
+    if (readable && !failure) {
+      if (updateDay() && personal()) render();
+    } else if (displayedDay !== D.day(new Date())) {
+      displayedDay = D.day(new Date());
       if (personal()) render();
     }
   }
+  window.addEventListener('pageshow',rollover);
+  window.addEventListener('focus',rollover);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) rollover();
   });
