@@ -159,7 +159,8 @@ const PaletteCompletionUI = (() => {
       };
       img.onerror = () => { if(serial === run) clearMotion(); };
       slots[scene] = 1 - (slots[scene] ?? 1);
-      img.src = root+asset.motion+'?play='+slots[scene];
+      const motionSrc = root+asset.motion;
+      img.src = motionSrc.startsWith('data:') ? motionSrc : motionSrc+'?play='+slots[scene];
     }
 
     // Scrolling or resizing must not leave an obsolete floating row at a former position.

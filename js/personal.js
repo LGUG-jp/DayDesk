@@ -58,6 +58,7 @@
     const previous=rev, version=revision;
     peerRead=true; peerChange=false;
     try {
+      if (S.closed(db)) db = await S.open();
       const record = await S.read(db);
       if (!record || record.revision===rev) return;
       if (!canRefresh() || previous!==rev || version!==revision) { peerChange=true; return; }
@@ -451,6 +452,8 @@
     input.value = '';
     mark();
     render();
+    if (doc.settings.animations !== false)
+      [...$('#tasks').children].find((entry) => entry.dataset.itemId === added.id)?.classList.add('task-added');
     input.focus();
   });
   route($('#new-routine'),'onclick',()=>routines.edit());
