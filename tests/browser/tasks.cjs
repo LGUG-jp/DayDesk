@@ -32,7 +32,7 @@ async function run(ctx) {
   p.on('pageerror', e => errors.push(String(e)));
   await p.goto(url);
   await p.waitForFunction("!document.querySelector('main').inert");
-  const saved = () => p.waitForFunction("document.querySelector('#storage').textContent==='保存・復元'");
+  const saved = () => p.waitForFunction("!document.querySelector('main').inert && document.querySelector('#storage').textContent==='保存・復元'");
   const close = () => p.locator('dialog form[method=dialog] button').click();
   const add = async s => {
     await p.locator('#add input').fill(s);
@@ -202,7 +202,7 @@ async function reviewRegressions(ctx) {
     };
   });
   await p.goto(url);
-  const ready = () => p.waitForFunction("document.querySelector('#storage').textContent==='保存・復元'");
+  const ready = () => p.waitForFunction("!document.querySelector('main').inert && document.querySelector('#storage').textContent==='保存・復元'");
   const close = () => p.locator('dialog form[method=dialog] button').click();
   await ready();
   for (const name of ['架空A', '架空B', '架空C']) {

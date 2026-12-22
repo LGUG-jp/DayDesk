@@ -76,7 +76,7 @@ async function stop(server) {
 
 async function stable(p) {
   await p.waitForFunction(
-    "document.querySelector('#storage').textContent==='保存・復元'",
+    "!document.querySelector('main').inert && document.querySelector('#storage').textContent==='保存・復元'",
   );
 }
 
