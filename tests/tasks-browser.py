@@ -191,13 +191,19 @@ def review_regressions(ctx, url):
     assert due_input.input_value()=='2028-02-29', 'untouched due date from restored doc was overwritten'
     assert due_input.get_attribute('min')=='0001-01-01' and due_input.get_attribute('max')=='9999-12-31'
     # IME Enter in edit dialog must not submit prematurely.
+    writes=p.evaluate('window.writes')
     p.get_by_role('dialog').get_by_label('タスク名').evaluate("""el=>{
       el.value='変換中';
+      const save=el.form.querySelector('button');
       el.dispatchEvent(new CompositionEvent('compositionstart'));
       el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',isComposing:true,bubbles:true}));
-      el.form.requestSubmit(); el.dispatchEvent(new CompositionEvent('compositionend'));
+      // Implicit Enter can submit through the default Save button.
+      el.form.requestSubmit(save);
+      el.dispatchEvent(new CompositionEvent('compositionend'));
+      el.form.requestSubmit(save);
     }""")
     assert p.locator('dialog[open]').count()==1 and row.locator('.name').inner_text()=='架空 A 改'
+    assert p.evaluate('window.writes')==writes, 'IME Enter wrote to storage'
     p.get_by_role('dialog').get_by_label('タスク名').fill('架空 A 改')
     # Reject 5-digit year without writing or altering existing due date.
     writes=p.evaluate('window.writes')

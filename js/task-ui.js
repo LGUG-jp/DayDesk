@@ -61,7 +61,8 @@ function taskControls({getDoc, commit, button}) {
     const save=element('button','保存'); form.append(err,save);
     form.onsubmit=e=>{
       e.preventDefault();
-      if(!e?.submitter && (composing || imeEnter)) return;
+      // Implicit Enter submissions can also identify the Save button as submitter.
+      if(composing || imeEnter) return;
       setError(null,'');
       const newName=name.value.trim(), newDue=due.value||null;
       if(!newName){setError(name,'タスク名を入力してください。');return;}
