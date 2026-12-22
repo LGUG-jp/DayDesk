@@ -45,6 +45,8 @@ test('CP932 extensions, single-byte extensions, and multibyte trail bytes are pr
   const next = CP932.indexOf(10, first) + 1;
   const extended = Buffer.concat([CP932.subarray(0, first), Buffer.from('323032362f382f312c8740eee0ed95816080a0fdfeff', 'hex'), Buffer.from('\r\n'), CP932.subarray(next)]);
   assert.equal(fromCsv(extended).entries.at(-1)[1], '①髙﨑～\u0080\uF8F0\uF8F1\uF8F2\uF8F3');
+  const delByte = Buffer.concat([CP932.subarray(0, first), Buffer.from('2026/8/1,'), Buffer.from([0x89, 0xcb, 0x7f, 0x8b, 0xf3]), Buffer.from('\r\n'), CP932.subarray(next)]);
+  assert.equal(fromCsv(delByte).entries.at(-1)[1], '架\u007f空');
 });
 
 test('reject damaged CSV, invalid dates, names, encoding, and wrong coverage', () => {
@@ -58,7 +60,9 @@ test('reject damaged CSV, invalid dates, names, encoding, and wrong coverage', (
     tail('2025/8/1,架空'), tail('2026/8/1,   '), tail('2026/8/1,' + '長'.repeat(101)),
     tail('2026/8/1,"改\n行"'), tail('"2026/8/1\n",架空'), tail('2026/8/1,"途中'), tail('2026/8/1,"名称"余分'),
     tail('2026/8/1,名称,余分'), tail('2026/8/1,名\t称'), invalidBytes(0x81),
-    invalidBytes(0x81, 0x30), invalidBytes(0x81, 0xad), Buffer.alloc(1024 * 1024 + 1),
+    invalidBytes(0x81, 0x30), invalidBytes(0x81, 0xad),
+    invalidBytes(0x89, 0xcb, 0x1c, 0x8b, 0xf3), invalidBytes(0x89, 0xcb, 0x1a, 0x8b, 0xf3),
+    Buffer.alloc(1024 * 1024 + 1),
     // Invalid UTF-8 with a UTF-8 header cannot be accepted via CP932 fallback.
     Buffer.concat([Buffer.from(csv()), Buffer.from([0xc0, 0xaf])]),
   ]) assert.throws(() => fromCsv(raw));

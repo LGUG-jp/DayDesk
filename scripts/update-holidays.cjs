@@ -13,7 +13,7 @@ function decode(raw) {
     // several Windows single-byte extensions. Recognize those only when
     // encountered outside a double-byte character; never replace bad bytes.
     const decoder = new TextDecoder('shift_jis', { fatal: true });
-    const extensions = new Map([[0x80, '\u0080'], [0xa0, '\uF8F0'], [0xfd, '\uF8F1'], [0xfe, '\uF8F2'], [0xff, '\uF8F3']]);
+    const extensions = new Map([[0x1a, '\u001a'], [0x1c, '\u001c'], [0x7f, '\u007f'], [0x80, '\u0080'], [0xa0, '\uF8F0'], [0xfd, '\uF8F1'], [0xfe, '\uF8F2'], [0xff, '\uF8F3']]);
     let start = 0;
     const parts = [];
     for (let i = 0; i < raw.length; i++) {
