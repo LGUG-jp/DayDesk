@@ -278,7 +278,7 @@ const PaletteData = (() => {
     }
     const {states} = replay(d);
     for (const t of d.items) {
-      if (t.deletedAt !== undefined) check(stamp(t.deletedAt) && (t.kind === 'routine' || (t.kind === 'task' && states.get(t.id) === 'hidden')));
+      if (t.deletedAt !== undefined) check(stamp(t.deletedAt) && (['routine', 'countdown'].includes(t.kind) || (t.kind === 'task' && states.get(t.id) === 'hidden')));
     }
     return d;
   }

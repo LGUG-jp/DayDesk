@@ -18,6 +18,28 @@
     restoring = false,
     composingNote = false,
     noteTimer;
+  // A hide request takes effect synchronously, even before IndexedDB commits. This
+  // location-scoped marker contains no plan data; clear only our own generation.
+  const maskKey='TaskPalette-pending-mask:'+location.pathname.replace(/\/index\.html$/i,'/');
+  let maskToken, peerMaskEpoch=0;
+  // Propagate only hiding. A tab that may be shared must never be revealed by
+  // another tab. Do not save stale documents or adopt the other tab's token.
+  window.addEventListener('storage', e=>{
+    if(e.storageArea!==localStorage || e.key!==maskKey || !e.newValue) return;
+    peerMaskEpoch++;
+    doc.settings.privateMode=true;
+    if(ready && personal()) countdowns.render();
+  });
+  function readMask() { try { return localStorage.getItem(maskKey); } catch { return null; } }
+  function rememberMask() {
+    maskToken=D.uid();
+    try { localStorage.setItem(maskKey,maskToken); } catch { /* IndexedDB is the primary store. */ }
+  }
+  function finishMask() {
+    try { if(maskToken && readMask()===maskToken) localStorage.removeItem(maskKey); }
+    catch { /* A remaining marker safely keeps plans hidden. */ }
+    maskToken=null;
+  }
   const notice = $('#storage');
   const note = $('textarea');
   // textarea exposes LF even when a restored JSON note contains CRLF or bare CR.
@@ -60,6 +82,7 @@
         try {
           rev = await S.write(db, rev, JSON.stringify(doc));
           saved = n;
+          if(n===revision) finishMask();
         } catch (e) {
           failure =
             '保存できません。入力はこの画面に残っています。JSONで退避できます。 ' +
@@ -166,14 +189,22 @@
           throw Error(
             '既存データを安全に確認できません。JSON退避後に再読込してください。',
           );
+        // Restoring data is not the user's explicit "show plans" action.
+        const wasMasked=doc.settings.privateMode, beforeWrite=peerMaskEpoch;
+        target.settings.privateMode ||= wasMasked;
         D.visit(target);
         PaletteRoutines.sync(target);
         rev = await S.write(db, rev, JSON.stringify(target));
         doc = target;
+        const hiddenDuringWrite=!doc.settings.privateMode && beforeWrite!==peerMaskEpoch;
+        if(hiddenDuringWrite) doc.settings.privateMode=true;
+        if(doc.settings.privateMode && !wasMasked && !hiddenDuringWrite) rememberMask();
+        finishMask();
         readable = true;
         corrupt = false;
         failure = '';
         saved = ++revision;
+        if(hiddenDuringWrite) mark(); // persist a concurrent hide without exposing a frame
         if (personal()) render();
         manage('復元しました。');
       } catch (e) {
@@ -211,7 +242,9 @@
           result.note.length +
           '文字、履歴 ' +
           result.events.length +
-          '件。閉じると取り消します。';
+          '件。閉じると取り消します。' +
+          (doc.settings.privateMode && !result.settings.privateMode
+            ? '現在の目隠しを維持します。再表示はカードの目のボタンで行えます。' : '');
         commit.disabled = false;
       } catch {
         if (token === seq)
@@ -236,6 +269,7 @@
   }
   const order = (a, b) => a.order - b.order || a.id.localeCompare(b.id);
   const tasks = taskControls({getDoc: () => doc, commit: () => { mark(); render(); }, button});
+  const countdowns=countdownControls({getDoc:()=>doc,commit:()=>{mark();render();},button});
   let routineWakeAt=Infinity, wakeTimer;
   const routines=routineControls({getDoc:()=>doc,commit:()=>{PaletteRoutines.sync(doc);mark();render();},button});
   function scheduleWake() {
@@ -264,7 +298,8 @@
     weightTheme = Number(doc.settings.theme === 'piyochiku');
     privateMode = doc.settings.privateMode;
     $('#tasks').replaceChildren();
-    routineWakeAt=routines.render();
+    const midnight=new Date(); midnight.setHours(24,0,0,0);
+    routineWakeAt=Math.min(midnight.getTime(),routines.render());
     scheduleWake();
     for (const t of items.filter(
       (t) => t.kind === 'task' && !t.deletedAt && states.get(t.id) === 'active',
@@ -296,36 +331,11 @@
     }
     $('#hidden-list').textContent =
       '▸ 非表示リスト ' + hiddenItems.length + '件';
-    const events = items
-      .filter((t) => t.kind === 'countdown')
-      .sort((a, b) => a.date.localeCompare(b.date) || order(a, b));
-    plans = events.map((t) => [
-      t.name,
-      (Date.parse(t.date) - Date.parse(D.day(new Date()))) / 86400000,
-      t.iconId,
-    ]);
     const noteText = textareaValue(doc.note);
     if (!composingNote && $('textarea').value !== noteText) $('textarea').value = noteText;
     counts();
-    drawPlans();
+    countdowns.render();
   }
-  const editMock = editPlanIcon;
-  editPlanIcon = (index) => {
-    editMock(index);
-    if (!personal() || privateMode) return;
-    const ev = [...doc.items]
-      .filter((t) => t.kind === 'countdown')
-      .sort((a, b) => a.date.localeCompare(b.date) || order(a, b))[index];
-    document.querySelectorAll('.icon-choice').forEach((b, i) => {
-      const mock = b.onclick;
-      b.onclick = () => {
-        ev.iconId = ICONS.events[i].id;
-        ev.updated = new Date().toISOString();
-        mark();
-        mock();
-      };
-    });
-  };
   $('#mode').onchange = () => {
     if (personal()) render();
     else {
@@ -337,6 +347,7 @@
       privateMode = false;
       weightTheme = 0;
       routines.reset();clearTimeout(wakeTimer);
+      countdowns.leave();
       reset();
     }
   };
@@ -391,8 +402,12 @@
     noteChanged();
     flush();
   };
+  $('#new-countdown').onclick=()=>{if(personal()) countdowns.edit();};
+  route($('#all'),'onclick',countdowns.list);
   route($('#privacy'), 'onclick', () => {
     doc.settings.privateMode = !doc.settings.privateMode;
+    if(doc.settings.privateMode) rememberMask();
+    else finishMask();
     mark();
     render();
   });
@@ -470,6 +485,14 @@
       failure =
         '端末内保存を利用できません。既存データは上書きしません。 ' + e.message;
     }
+    maskToken=readMask();
+    if(maskToken) {
+      if(!doc.settings.privateMode) {
+        doc.settings.privateMode=true;
+        if(readable) mark();
+      } else if(readable) finishMask();
+    }
+    if(peerMaskEpoch) doc.settings.privateMode=true; // hide received while loading IndexedDB
     ready = true;
     if (readable && !failure) updateDay();
     render();

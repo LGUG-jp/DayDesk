@@ -158,3 +158,25 @@ dialog::backdrop { background:#26361c66 }
 #contents .routine-editor input[type=checkbox] { width:auto; margin:0 }
 .routine-editor [hidden] { display:none }
 .routine-editor .preview { margin:0; padding:8px; background:#eef1dc; border-radius:6px }
+
+/* 予定の数・画面共有モードに関係なく、同じ5行分の領域を使う。 */
+.events .line { gap:6px }
+.events .line h2 { margin-right:auto }
+.events .line #privacy { margin-left:0 }
+#new-countdown { font-size:1.2rem; padding:1px 9px }
+.plan-empty { grid-row:1/-1; align-self:center; text-align:center; color:#596546 }
+.countdown-row .name { display:grid; line-height:1.3; flex:1 }
+.plan-title { overflow:hidden; text-overflow:ellipsis }
+.plan-date { font-size:var(--caption); color:#596546; font-variant-numeric:tabular-nums }
+.plan-today { background:#ffd29e; color:#823814 }
+.countdown-view { white-space:normal; line-height:1.5 }
+.countdown-view h3 { font-size:1rem; margin:14px 0 4px }
+.countdown-view .plan-group p { font-size:var(--small); margin:4px 0 }
+.plan-form { display:grid; align-items:start; gap:10px }
+#contents .plan-form input { display:block; margin:2px 0 0; padding:6px 10px }
+.plan-form summary { display:flex; align-items:center; gap:6px }
+.plan-small-icon { width:30px; height:30px }
+.plan-form .icon-gallery { margin-top:4px }
+.plan-form .icon-choice { min-width:0 }
+
+.plan-form [hidden] { display:none }

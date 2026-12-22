@@ -199,7 +199,7 @@ async function main() {
       kind: 'countdown',
       name: '<旅行>',
       order: 0,
-      date: '2027-01-28',
+      date: await h.evaluate(() => PaletteData.day(new Date())),
       created: data.events[0].at,
       updated: data.events[0].at,
       iconId: 'event-onsen',

@@ -36,7 +36,7 @@
     <h2>メモ</h2><textarea aria-label="メモ" placeholder="自由にメモ"></textarea>
   </section>
   <section class="panel events">
-    <div class="line"><h2>カウントダウン</h2><button id="privacy"><svg width="20" height="16" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 9Q12 -6 23 9Q12 24 1 9Z"/><circle cx="12" cy="9" r="4"/><path class="slash" d="M3 1L21 17"/></svg><span>隠す</span></button></div>
+    <div class="line"><h2>カウントダウン</h2><button type="button" id="new-countdown" aria-label="予定を追加" hidden>＋</button><button id="privacy"><svg width="20" height="16" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 9Q12 -6 23 9Q12 24 1 9Z"/><circle cx="12" cy="9" r="4"/><path class="slash" d="M3 1L21 17"/></svg><span>隠す</span></button></div>
     <div id="plans"></div><button id="all">すべて表示</button>
   </section>
 </main>
@@ -56,5 +56,7 @@
 <script src="js/list-reorder.js"></script>
 <script src="js/task-ui.js"></script>
 <script src="js/routine-ui.js"></script>
+<script src="js/countdown-model.js"></script>
+<script src="js/countdown-ui.js"></script>
 <script src="js/personal.js"></script>
 </html>

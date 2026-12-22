@@ -1,0 +1,194 @@
+// All names/dates in this QA are synthetic. SCREENSHOT optionally writes the full-HD dashboard.
+'use strict';
+const assert=require('node:assert/strict'), fs=require('node:fs/promises'), os=require('node:os');
+const path=require('node:path'), {pathToFileURL}=require('node:url'), {chromium}=require('playwright');
+const url=pathToFileURL(path.resolve(__dirname,'../../index.html')).href;
+const fixture=['星空観察会','春の演奏会','読書会','架空の旅行','花だより','模擬資格試験'];
+const errors=[],requests=[];
+const ready=p=>p.waitForFunction(()=>!document.querySelector('main').inert && document.querySelector('#storage').textContent==='保存・復元');
+const close=p=>p.locator('dialog form[method=dialog] button').click();
+const btn=(p,name)=>p.getByRole('button',{name,exact:true});
+const titles=p=>p.locator('#plans .plan-title').allTextContents();
+const dims=p=>p.locator('main .panel').evaluateAll(es=>es.map(e=>[e.offsetLeft,e.offsetTop,e.offsetWidth,e.offsetHeight]));
+async function main(){
+  const profile=await fs.mkdtemp(path.join(os.tmpdir(),'palette-countdown-'));
+  const start=()=>chromium.launchPersistentContext(profile,{
+    executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-dev-shm-usage'],
+    viewport:{width:1920,height:1080},timezoneId:'Asia/Tokyo',locale:'ja-JP',offline:true,
+  });
+  let ctx;
+  async function page(maskedBoot=false) {
+    const p=await ctx.newPage();
+    p.setDefaultTimeout(6000);
+    p.on('pageerror',e=>errors.push(String(e)));
+    p.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url());});
+    if(maskedBoot) await p.addInitScript((tokens)=>{
+      window.exposures=[];
+      const inspect=n=>{
+        if(n.nodeType===1 && (n.matches('script,style') || n.closest('script,style'))) return;
+        const str=n.nodeType===1?n.outerHTML:n.textContent;
+        if(str && tokens.some(t=>str.includes(t))) window.exposures.push(str.slice(0,90));
+      };
+      new MutationObserver(records=>{for(const m of records){
+        if(m.type==='childList') m.addedNodes.forEach(inspect);
+        else inspect(m.target);
+      }}).observe(document,{subtree:true,childList:true,attributes:true,characterData:true});
+    },fixture);
+    await p.clock.install({time:new Date('2028-02-28T23:58:00+09:00')});
+    await p.clock.pauseAt(new Date('2028-02-28T23:59:00+09:00'));
+    await p.goto(url);await ready(p);return p;
+  }
+  try {
+    ctx=await start();let p=await page();const geometry=await dims(p);
+    assert.deepEqual(await titles(p),[]);
+    for(let i=0;i<6;i++) {
+      await p.locator('#new-countdown').click();
+      await p.getByLabel('予定名',{exact:true}).fill(fixture[i]);
+      await p.getByLabel('日付',{exact:true}).fill('2028-03-0'+(i+1));
+      if(i===0) {
+        await p.getByLabel('予定名',{exact:true}).evaluate(el=>{
+          el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',isComposing:true,bubbles:true}));
+          el.form.requestSubmit();
+        });
+        assert.equal(await p.locator('dialog[open]').count(),1);
+        await p.clock.fastForward(1);
+      }
+      await p.locator('.plan-form summary').click();
+      await p.locator('.plan-form .icon-choice').first().waitFor();
+      assert.equal(await p.locator('.plan-form .icon-choice').count(),80);
+      const art=['星','音符','参考書','旅行','桜','試験'][i];
+      if(i===5) {
+        const search=p.getByLabel('イラストを検索');
+        await search.fill('該当しない絵柄');
+        await p.getByText('該当するイラストはありません。').waitFor();
+        await search.fill(art);
+        assert.equal(await p.locator('.icon-choice:visible').count(),1);
+        await search.press('Enter');
+        assert.ok(await p.getByLabel('予定名',{exact:true}).isVisible());
+        await search.fill('');
+        assert.equal(await p.locator('.icon-choice:visible').count(),80);
+      }
+      await btn(p,art).click();
+      await btn(p,'追加').click();await ready(p);
+      assert.deepEqual(await titles(p),fixture.slice(0,Math.min(5,i+1)));
+    }
+    await p.locator('#all').click();
+    await p.getByRole('button',{name:/模擬資格試験/}).click();
+    await p.getByLabel('日付',{exact:true}).fill('2028-02-29');
+    await btn(p,'保存').click();await close(p);await ready(p);
+    const order=[fixture[5],...fixture.slice(0,4)];
+    assert.deepEqual(await titles(p),order);
+    assert.equal(await p.locator('#plans .badge').first().innerText(),'あと1日');
+    assert.deepEqual(await dims(p),geometry);
+    assert.equal(await p.locator('#plans').evaluate(e=>e.scrollWidth<=e.clientWidth && e.scrollHeight<=e.clientHeight),true);
+    if(process.env.SCREENSHOT) await p.screenshot({path:process.env.SCREENSHOT});
+    await p.locator('#privacy').click(); await ready(p);
+    assert.deepEqual(await dims(p),geometry);
+    assert.equal(await p.locator('#plans img').count(),0);
+    await p.locator('#all').click();
+    assert.doesNotMatch(await p.locator('dialog').ariaSnapshot(),/資格試験|2028-|あと\d+日/);
+    await close(p);await ctx.close();
+    ctx=await start();p=await page(true);
+    assert.deepEqual(await p.evaluate(()=>window.exposures),[]);
+    assert.equal(await p.locator('#plans img, #plans [title], #plans time').count(),0);
+    assert.doesNotMatch(await p.locator('.events').ariaSnapshot(),/資格試験|2028-|あと\d+日/);
+    await p.locator('#privacy').click();await ready(p);
+    assert.deepEqual(await titles(p),order);
+    assert.match(await p.locator('#plans img').first().getAttribute('src'),/event-exam/);
+    await p.clock.fastForward(60000);
+    assert.equal(await p.locator('#plans .badge').first().innerText(),'本日！');
+    // Simulate resume without timer callbacks: an open management list must roll over too.
+    await p.locator('#all').click();
+    await p.clock.setSystemTime(new Date('2028-03-01T12:00:00+09:00'));
+    await p.evaluate(()=>window.dispatchEvent(new Event('pageshow')));
+    assert.ok(!(await titles(p)).includes(fixture[5]));
+    assert.match(await p.locator('.plan-group').last().innerText(),/過去の予定（1件）[\s\S]*模擬資格試験/);
+    await p.getByRole('button',{name:/模擬資格試験/}).click();
+    p.once('dialog',d=>d.dismiss());await btn(p,'削除').click();
+    assert.equal(await p.getByLabel('予定名',{exact:true}).inputValue(),fixture[5]);
+    p.once('dialog',d=>d.accept());await btn(p,'削除').click();await close(p);await ready(p);
+    await p.locator('#storage').click();
+    const [dl]=await Promise.all([p.waitForEvent('download'),btn(p,'JSONを書き出す').click()]);
+    const data=JSON.parse(await fs.readFile(await dl.path(),'utf8'));
+    assert.equal(data.items.find(i=>i.name===fixture[5]).iconId,'event-exam');
+    assert.ok(data.items.find(i=>i.name===fixture[5]).deletedAt);
+    data.items[0].iconId='future-material';data.settings.privateMode=true;
+    await p.getByLabel('復元するJSON').setInputFiles({name:'example.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+    await btn(p,'全件を置き換える').click();await p.getByText('復元しました。',{exact:true}).waitFor();await close(p);
+    assert.deepEqual(await titles(p),[]);
+    await p.locator('#privacy').click();await ready(p);
+    assert.equal((await titles(p))[0],fixture[0]);
+    assert.match(await p.locator('#plans img').first().getAttribute('src'),/event-star/);
+    // If an IndexedDB write is rejected, hide immediately; a restart must not flash the old visible snapshot.
+    await p.evaluate(()=>{PaletteStore.write=async()=>{throw Error('テスト用保存拒否');};});
+    await p.locator('#privacy').click();await btn(p,'未保存・対処').waitFor();await ctx.close();
+    ctx=await start();p=await page(true);
+    assert.deepEqual(await titles(p),[]);assert.deepEqual(await p.evaluate(()=>window.exposures),[]);
+    await p.locator('#privacy').click();await ready(p);
+    assert.ok((await titles(p)).includes(fixture[0]));
+    // Explicitly unhiding after a failed hide must clear the pending mask marker.
+    await p.evaluate(()=>{PaletteStore.write=async()=>{throw Error('テスト用保存拒否');};});
+    await p.locator('#privacy').click();await btn(p,'未保存・対処').waitFor();
+    await p.locator('#privacy').click();
+    assert.ok((await titles(p)).includes(fixture[0]));
+    await ctx.close();
+    ctx=await start();p=await page();
+    assert.ok((await titles(p)).includes(fixture[0]));
+    // A different tab can be the one being shared, including an open editor.
+    const other=await page();
+    await other.locator('#plans .name').first().click();
+    assert.ok(await other.getByLabel('予定名',{exact:true}).inputValue());
+    await p.locator('#privacy').click();await ready(p);
+    await other.getByText('予定は非表示です。表示するにはカードの目のボタンを押してください。').waitFor();
+    assert.deepEqual(await titles(other),[]);
+    assert.doesNotMatch(await other.locator('dialog').ariaSnapshot(),/星空観察会|2028-|あと\d+日/);
+    assert.equal(await other.locator('dialog .plan-form, #plans img, #plans time').count(),0);
+    // Showing one tab must not unmask an already shared tab or revive its editor.
+    await p.locator('#privacy').click();await ready(p);
+    assert.deepEqual(await titles(other),[]);await other.close();
+
+    // A backup that requests privacy also hides an already-open list in a peer.
+    const listTab=await page();await listTab.locator('#all').click();
+    data.settings.privateMode=true;
+    await p.locator('#storage').click();
+    await p.getByLabel('復元するJSON').setInputFiles({name:'masked-example.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+    await btn(p,'全件を置き換える').click();await p.getByText('復元しました。',{exact:true}).waitFor();await close(p);
+    await listTab.getByText('予定は非表示です。表示するにはカードの目のボタンを押してください。').waitFor();
+    assert.deepEqual(await titles(listTab),[]);await listTab.close();
+
+    data.settings.privateMode=false;
+    await p.locator('#storage').click();
+    await p.getByLabel('復元するJSON').setInputFiles({name:'visible-example.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+    await btn(p,'全件を置き換える').click();await p.getByText('復元しました。',{exact:true}).waitFor();await close(p);
+    assert.deepEqual(await titles(p),[],'restoring a visible backup must not disclose plans during screen sharing');
+    await ctx.close();ctx=await start();p=await page(true);
+    assert.deepEqual(await p.evaluate(()=>window.exposures),[]);assert.deepEqual(await titles(p),[]);
+    await p.locator('#privacy').click();await ready(p);
+    assert.ok((await titles(p)).includes(fixture[0]));
+    // Hold the callback after IndexedDB actually commits a visible restore.
+    // A peer's concurrent hide is observed even though its stale document cannot be saved.
+    const racing=await page();
+    await p.evaluate(()=>{
+      const write=PaletteStore.write;
+      PaletteStore.write=async (...args)=>{
+        PaletteStore.write=write;
+        const rev=await write(...args);
+        await new Promise(resolve=>{window.releaseRestore=resolve;});
+        return rev;
+      };
+    });
+    await p.locator('#storage').click();
+    await p.getByLabel('復元するJSON').setInputFiles({name:'race-example.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+    await btn(p,'全件を置き換える').click();await p.waitForFunction(()=>typeof window.releaseRestore==='function');
+    await racing.locator('#privacy').click();await btn(racing,'未保存・対処').waitFor();
+    await p.locator('#privacy[aria-pressed=true]').waitFor();
+    await p.evaluate(()=>window.releaseRestore());
+    await p.getByText('復元しました。',{exact:true}).waitFor();await close(p);await ready(p);
+    assert.deepEqual(await titles(p),[]);await ctx.close();
+    ctx=await start();p=await page(true);
+    assert.deepEqual(await p.evaluate(()=>window.exposures),[]);assert.deepEqual(await titles(p),[]);
+    assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
+    console.log('PASS countdown: CRUD, full-HD layout, 80 icons, ordering, hidden cold start, DST-safe local days, JSON, failed mask save, cross-tab mask and masked restore');
+  } finally { await ctx?.close();await fs.rm(profile,{recursive:true,force:true}); }
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});
