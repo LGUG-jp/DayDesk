@@ -4,7 +4,7 @@ const PaletteData = (() => {
   const iso = (d) => d.toISOString();
   const day = (d) =>
     [
-      d.getFullYear(),
+      String(d.getFullYear()).padStart(4, '0'),
       String(d.getMonth() + 1).padStart(2, '0'),
       String(d.getDate()).padStart(2, '0'),
     ].join('-');
@@ -15,11 +15,12 @@ const PaletteData = (() => {
   const id = (x) => typeof x === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(x);
   const date = (x) =>
     typeof x === 'string' &&
-    /^\d{4}-\d\d-\d\d$/.test(x) &&
+    /^(?!0000)\d{4}-\d\d-\d\d$/.test(x) &&
     Number.isFinite(Date.parse(x)) &&
     new Date(x).toISOString().slice(0, 10) === x;
   const stamp = (x) =>
     typeof x === 'string' &&
+    /^(?!0000)\d{4}-/.test(x) &&
     Number.isFinite(Date.parse(x)) &&
     new Date(x).toISOString() === x;
   const index = (n, max) => Number.isInteger(n) && n >= 0 && n <= max;
@@ -54,6 +55,15 @@ const PaletteData = (() => {
     event(d, 'visit', null, now);
     return true;
   }
+  function nextOrder(d) {
+    const next = d.items.reduce((m, i) => Math.max(m, i.order), -1) + 1;
+    if (Number.isSafeInteger(next)) return next;
+    // A valid imported order can be at MAX_SAFE_INTEGER. Compact only in
+    // that case, preserving the existing order (including ties and tombstones).
+    const ordered = [...d.items].sort((a,b) => a.order-b.order || a.id.localeCompare(b.id));
+    ordered.forEach((t,i) => { t.order=i; });
+    return ordered.length;
+  }
   function create(d, kind, name, now = new Date()) {
     check(
       ['task', 'routine', 'countdown'].includes(kind) &&
@@ -66,7 +76,7 @@ const PaletteData = (() => {
       name,
       created: iso(now),
       updated: iso(now),
-      order: d.items.reduce((m, i) => Math.max(m, i.order), -1) + 1,
+      order: nextOrder(d),
     };
     if (kind === 'task')
       Object.assign(t, { priority: 1, progress: 0, weight: null, due: null });
@@ -279,12 +289,18 @@ const PaletteData = (() => {
           check(false);
       }
     }
+    if (d.settings.routineOrder !== undefined) {
+      // Deletion retains the item as a tombstone; an old daily rank can still
+      // reference it, but must not reference absent IDs or a different kind.
+      const routineIds = new Set(d.items.filter(t => t.kind === 'routine').map(t => t.id));
+      check(d.settings.routineOrder.ids.every(key => routineIds.has(key)));
+    }
     const {states} = replay(d);
     for (const t of d.items) {
       if (t.deletedAt !== undefined) check(stamp(t.deletedAt) && (['routine', 'countdown'].includes(t.kind) || (t.kind === 'task' && states.get(t.id) === 'hidden')));
     }
     return d;
   }
-  return { empty, day, date, create, action, visit, parse, replay, completed, uid };
+  return { empty, day, date, stamp, create, action, visit, parse, replay, completed, uid };
 })();
 if (typeof module !== 'undefined') module.exports = PaletteData;

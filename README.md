@@ -42,4 +42,5 @@
 - **ブラウザーQA**：`npm ci` でロック済みの開発依存を入れ、`npx playwright install chromium` でブラウザーを用意してから `npm run test:browser` を実行します。保存QAではローカルのHTTP/HTTPSを使用するため、ループバック通信を許可し、テスト証明書生成用の `openssl` をPATHに通してください。個人のブラウザープロファイルは使いません。
 - **既存のブラウザーを使う場合**：Chromium系の実行ファイルを `CHROMIUM_PATH` に指定すると、ブラウザーのダウンロードは不要です。PowerShellの例：`$env:CHROMIUM_PATH = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'`。
 - **個別に実行**：`node tests/browser/storage.cjs`（保存・復元）、`node tests/browser/tasks.cjs`（今日のタスク）、`node tests/browser/routines.cjs`（ルーチン）、`node tests/browser/note.cjs`（付箋メモ）、`node tests/browser/countdown.cjs`（カウントダウン）、`node tests/browser/history.cjs`（今日の完了）。ルーチン・付箋・カウントダウン・完了履歴のスクリーンショットは各テストで `SCREENSHOT` に出力先を指定します。
+- **全機能をまたぐ保存テスト**：`node tests/browser/all-data.cjs` は、独立した複数のプロファイルで直接起動とローカルHTTPを往復し、各機能を同時に含む架空のJSON・再起動後の表示・旧v1の読込を照合します。`node tests/browser/save-exit.cjs` は保存中の再読込警告と、確定前にタブを破棄した後の保存値を確認します。どちらも `npm run test:browser` に含まれます。
 - **祝日CSVの更新**：[原典と更新コマンド](docs/holidays.md)。同梱データは保守時にだけ更新し、アプリ実行中は外部に問い合わせません。
