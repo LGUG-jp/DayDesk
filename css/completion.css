@@ -1,0 +1,41 @@
+/* Motion stays inside a noninteractive overlay; the updated list is immediately usable. */
+.portrait.completion-base .mascot-icon img { transform:scale(.82) }
+.done output { display:inline-block; transform-origin:center }
+.completion-pulse { animation:completion-count .34s ease-out }
+.completion-react .mascot-icon { animation:completion-count .34s ease-out }
+.completion-ghost-frame { position:fixed; z-index:2; overflow:hidden; pointer-events:none; user-select:none }
+.completion-ghost-frame * { pointer-events:none }
+.completion-ghost {
+  display:flex; align-items:center; gap:8px; border-radius:8px; position:absolute;
+  color:var(--ink); animation:completion-row .70s ease-out forwards;
+}
+.completion-check {
+  background:#edf3d8; border:2px solid #66804a; border-radius:50%; width:21px;height:21px;
+  display:grid; place-items:center; flex:none; position:relative;
+  animation:completion-press .18s ease-out;
+}
+.completion-check::after {
+  content:""; position:absolute; width:10px;height:6px; border-left:3px solid #52752d;border-bottom:3px solid #52752d;
+  transform:translateY(-1px) rotate(-45deg); animation:completion-mark .20s .08s both;
+}
+.completion-stars,.completion-stars::before,.completion-stars::after {
+  position:absolute; color:#a65d04; font-weight:bold; line-height:1; animation:completion-star .40s .12s ease-out both;
+}
+.completion-stars { left:-5px;top:-8px;font-size:15px }
+.completion-stars::before {content:"✦";left:22px;top:1px;font-size:10px}
+.completion-stars::after {content:"✧";left:19px;top:20px;font-size:12px}
+.completion-name {display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;position:relative;max-width:calc(100% - 32px)}
+.completion-name::after {
+  content:"";position:absolute;left:0;right:0;top:50%;height:2px;background:currentColor;
+  transform-origin:left center;animation:completion-line .25s .22s both;
+}
+@keyframes completion-press {0%,100%{transform:scale(1)}40%{transform:scale(.85)}}
+@keyframes completion-mark {from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+@keyframes completion-star {0%{opacity:0;transform:scale(.3)}40%{opacity:1}100%{opacity:0;transform:translateY(-4px) scale(1.2)}}
+@keyframes completion-line {from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes completion-row {0%{opacity:.92}30%{opacity:.8}70%{opacity:.25}100%{opacity:0;transform:translateY(-5px)}}
+@keyframes completion-count {0%,100%{transform:scale(1)}45%{transform:scale(1.12)}}
+@media(prefers-reduced-motion:reduce) {
+  .completion-ghost-frame {display:none}
+  .completion-pulse,.completion-react .mascot-icon {animation:none}
+}

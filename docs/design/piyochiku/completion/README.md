@@ -1,6 +1,6 @@
 # ぴよちくの完了演出素材
 
-[Issue #12](https://github.com/LGUG-jp/TaskPalette/issues/12) の試作用に、Muse 制作の採用版を原寸（720×720、背景透過）で保管しています。アプリからの参照や再生処理は未実装です。
+[Issue #12](https://github.com/LGUG-jp/TaskPalette/issues/12) の試作用に、Muse 制作の採用版を原寸（720×720、背景透過）で保管しています。アプリで使用する[表示用の軽量版](../../../../assets/completion/README.md)は別に保管し、ここにある原本は変更しません。
 
 | 用途 | アニメーション（1周） | 再生後の静止画 |
 |---|---|---|
