@@ -193,3 +193,9 @@ dialog::backdrop { background:#26361c66 }
 .history-row button { font-size:.88em }
 .history-name { white-space:pre-wrap; overflow-wrap:anywhere }
 .history-empty { padding:8px 0 }
+
+/* Local confirmation for quick entry; no layout change or waiting for animationend. */
+@media (prefers-reduced-motion: no-preference) {
+  .task-added { animation:task-added .35s ease-out; }
+  @keyframes task-added { from { box-shadow:inset 3px 0 #4d8b66; } to { box-shadow:inset 0 0 transparent; } }
+}

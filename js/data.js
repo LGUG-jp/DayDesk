@@ -95,6 +95,11 @@ const PaletteData = (() => {
     event(d, 'register', t, now);
     return t;
   }
+  // The same pure transition serves a new reward and recovery of its saved event.
+  function rewardPose(rare, milestone, draw) {
+    if (draw === 'legend' || (!rare && draw === 'gold')) rare=draw;
+    return {rare, pose:rare || (milestone !== null ? 'milestone'+milestone : 'normal')};
+  }
   // 履歴は削除・編集しない。取消は元の完了を参照。名前は操作時の値。
   function replay(d) {
     const items = new Map(d.items.map((t) => [t.id, t])),
@@ -103,7 +108,15 @@ const PaletteData = (() => {
       latest = new Map(),
       completedOccurrences = new Set(),
       seen = new Set(),
-      days = new Set();
+      days = new Set(),
+      drawn = new Set(),
+      celebrationDays = new Map();
+    let lastCelebration = null;
+    function rewards(day) {
+      if (!celebrationDays.has(day))
+        celebrationDays.set(day, {count:0, reached:new Set(), pose:'normal', rare:null});
+      return celebrationDays.get(day);
+    }
     for (const e of d.events) {
       check(
         obj(e) &&
@@ -115,6 +128,8 @@ const PaletteData = (() => {
       );
       if (e.localTime !== undefined)
         check(e.op === 'complete' && typeof e.localTime === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(e.localTime));
+      if (e.celebration !== undefined)
+        check(e.op === 'complete' && obj(e.celebration));
       seen.add(e.id);
       if (e.op === 'visit') {
         check(
@@ -142,6 +157,25 @@ const PaletteData = (() => {
             check(!completedOccurrences.has(occurrenceKey));
             completedOccurrences.add(occurrenceKey);
           }
+          // Legacy routines used some non-midnight occurrence keys. Match the
+          // migration/undo rule in routine-model.js: their local day identifies the occurrence.
+          const origin = t.kind === 'routine'
+            ? (typeof e.occurrence === 'string' && e.occurrence.endsWith('T00:00:00.000Z') ? e.occurrence.slice(0,10) : e.day)
+            : '';
+          const drawKey = t.id + ':' + origin;
+          const first = !drawn.has(drawKey);
+          drawn.add(drawKey); // legacy and subsequently undone completions also consume the draw
+          const reward = rewards(e.day);
+          reward.count++;
+          const milestone = [3,5,10].includes(reward.count) && !reward.reached.has(reward.count)
+            ? reward.count : null;
+          if (milestone !== null) reward.reached.add(milestone);
+          lastCelebration = {id:e.id, first, milestone, previousRare:reward.rare};
+          if (e.celebration !== undefined) {
+            const {draw, milestone:storedMilestone}=e.celebration;
+            check((first ? ['normal','gold','legend'].includes(draw) : draw === null) && storedMilestone === milestone);
+            Object.assign(reward,rewardPose(reward.rare,milestone,draw));
+          } else reward.pose=reward.rare || 'normal';
           latest.set(t.id, e.id);
           active.set(e.id, e);
           states.set(t.id, 'done');
@@ -154,6 +188,9 @@ const PaletteData = (() => {
               orig.occurrence === e.occurrence &&
               prev === 'done',
           );
+          const reward=rewards(orig.day);
+          reward.count--;
+          reward.pose=reward.rare || 'normal'; // cancellation clears a milestone, never a rare appearance
           active.delete(orig.id);
           latest.delete(t.id);
           completedOccurrences.delete(t.id + ':' + orig.occurrence);
@@ -178,7 +215,7 @@ const PaletteData = (() => {
       );
     }
     check(states.size === items.size);
-    return { states, active };
+    return { states, active, celebrationDays, lastCelebration };
   }
   function completed(d) {
     return Array.from(replay(d).active.values());
@@ -217,7 +254,8 @@ const PaletteData = (() => {
     );
     check(
       ['standard', 'piyochiku'].includes(d.settings.theme) &&
-        typeof d.settings.privateMode === 'boolean',
+        typeof d.settings.privateMode === 'boolean' &&
+        (d.settings.animations === undefined || typeof d.settings.animations === 'boolean'),
     );
     if (d.settings.routineOrder !== undefined) {
       const o=d.settings.routineOrder;
@@ -301,6 +339,6 @@ const PaletteData = (() => {
     }
     return d;
   }
-  return { empty, day, date, stamp, create, action, visit, parse, replay, completed, uid };
+  return { empty, day, date, stamp, create, action, visit, parse, replay, completed, uid, rewardPose };
 })();
 if (typeof module !== 'undefined') module.exports = PaletteData;

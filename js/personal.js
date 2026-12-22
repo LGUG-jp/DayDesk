@@ -40,6 +40,82 @@
     catch { /* A remaining marker safely keeps plans hidden. */ }
     maskToken=null;
   }
+  const feedback = completionFeedback(PaletteCompletionUI.create($('.portrait'),$('output')),
+    () => doc.settings.animations !== false, personal);
+  // This is only a same-path *invalidation*. Re-read the actual generation
+  // from IndexedDB, never accept document content from another tab's message.
+  let channel, peerChange = false, peerRead = false, draggingRow = false, published;
+  // Rebuilding a list during a native drag detaches the drag source. Let the
+  // gesture finish first; a local drop still uses the normal generation check.
+  document.addEventListener('dragstart', e => {
+    if (e.target.closest?.('#tasks .task-grip, #routines .task-grip')) draggingRow=true;
+  });
+  function endDrag() {
+    if (draggingRow) { draggingRow=false; queueMicrotask(refreshPeer); }
+  }
+  document.addEventListener('drop',endDrag,true);
+  document.addEventListener('dragend',endDrag,true);
+  // Capture identity, not text or a global row index. Never refocus a
+  // different item's checkbox if the originally focused item was completed.
+  function restoreListFocus() {
+    const active=document.activeElement, list=active?.closest('#tasks,#routines,#routine-waiting,#plans');
+    if(!list) return null;
+    const row=active.closest('.entry,.routine-wait-row');
+    const key=r=>r?.dataset.itemId || r?.querySelector('[data-plan-id]')?.dataset.planId;
+    const id=key(row);
+    if(!id) return null;
+    const selector='button,input';
+    const index=[...row.querySelectorAll(selector)].indexOf(active);
+    const fallback={tasks:'#add input',routines:'#new-routine','routine-waiting':'#waiting',plans:'#all'}[list.id];
+    return () => {
+      if(active.isConnected || document.activeElement!==document.body) return;
+      const same=[...list.children].find(r=>key(r)===id);
+      (same?.querySelectorAll(selector)[index] || $(fallback)).focus({preventScroll:true});
+    };
+  }
+  try {
+    channel = new BroadcastChannel('TaskPalette-completion:' + location.pathname.replace(/\/index\.html$/i,'/'));
+    channel.onmessage = () => { peerChange = true; refreshPeer(); };
+  } catch { /* Reload still reads committed data if browser policy blocks the channel. */ }
+  function canRefresh() {
+    return ready && readable && !corrupt && !storageOp && !failure && !writing && !unsaved() &&
+      !composingNote && !dialog.open && !draggingRow;
+  }
+  async function refreshPeer() {
+    if (!peerChange || peerRead || !canRefresh()) return;
+    const previous=rev, version=revision;
+    let retryOnNextWake=false;
+    peerRead=true; peerChange=false;
+    try {
+      if (S.closed(db)) db = await S.open();
+      const record = await S.read(db);
+      if (!record || record.revision===rev) return;
+      if (!canRefresh() || previous!==rev || version!==revision) { peerChange=true; return; }
+      const next=D.parse(record.json);
+      next.settings.privateMode ||= doc.settings.privateMode || !!readMask();
+      doc=next; rev=record.revision;
+      feedback.load(doc); published=feedback.checkpoint(); updateDay();
+      if(personal()) {
+        const refocus=restoreListFocus();
+        render();
+        refocus?.();
+      }
+    } catch {
+      // Retain the notification, not the unverified document. Retry on the
+      // next focus/timer/change; an unavailable store must not spin microtasks.
+      peerChange=true;
+      retryOnNextWake=true;
+    } finally {
+      peerRead=false;
+      if(!retryOnNextWake && peerChange && canRefresh()) queueMicrotask(refreshPeer);
+    }
+  }
+  function publish(state) {
+    if(state===published) return;
+    published=state;
+    try { channel?.postMessage('changed'); } catch { /* Notifications are optional; IndexedDB has committed. */ }
+  }
+  dialog.addEventListener('close', refreshPeer);
   const notice = $('#storage');
   const note = $('textarea');
   // textarea exposes LF even when a restored JSON note contains CRLF or bare CR.
@@ -105,12 +181,15 @@
     status();
     writing = (async () => {
       while (saved !== revision && !failure && !composingNote) {
-        const n = revision;
+        const n = revision, nextFeedback = feedback.checkpoint();
         try {
           rev = await S.write(db, rev, JSON.stringify(doc));
           saved = n;
+          feedback.settled(nextFeedback);
+          publish(nextFeedback);
           if(n===revision) finishMask();
         } catch (e) {
+          feedback.clear();
           failure =
             '保存できません。入力はこの画面に残っています。JSONで退避できます。 ' +
             (e.name === 'QuotaExceededError'
@@ -122,6 +201,7 @@
       writing = null;
       status();
       if (!failure && !composingNote && saved !== revision && !noteTimer) flush();
+      else refreshPeer();
     });
     return writing;
   }
@@ -237,6 +317,7 @@
         PaletteRoutines.sync(target, now);
         rev = await S.write(db, rev, JSON.stringify(target));
         doc = target;
+        feedback.load(doc); publish(feedback.checkpoint());
         const hiddenDuringWrite=!doc.settings.privateMode && beforeWrite!==peerMaskEpoch;
         if(hiddenDuringWrite) doc.settings.privateMode=true;
         if(doc.settings.privateMode && !wasMasked && !hiddenDuringWrite) rememberMask();
@@ -305,9 +386,13 @@
   const order = (a, b) => a.order - b.order || a.id.localeCompare(b.id);
   const tasks = taskControls({getDoc: () => doc, commit: () => { mark(); render(); }, button});
   const countdowns=countdownControls({getDoc:()=>doc,commit:()=>{mark();render();},button});
-  const history=historyControls({getDoc:()=>doc,commit:()=>{PaletteRoutines.sync(doc);mark();render();},button});
+  const history=historyControls({getDoc:()=>doc,commit:()=>{feedback.undo(doc);PaletteRoutines.sync(doc);mark();render();},button});
   let routineWakeAt=Infinity, wakeTimer;
-  const routines=routineControls({getDoc:()=>doc,commit:()=>{PaletteRoutines.sync(doc);mark();render();},button});
+  const routines=routineControls({getDoc:()=>doc,commit:(row)=>{
+    if(row) feedback.complete(doc,doc.events.at(-1),row);
+    if(failure) feedback.clear();
+    PaletteRoutines.sync(doc);mark();render();
+  },button});
   function scheduleWake() {
     clearTimeout(wakeTimer);
     if (!personal() || !Number.isFinite(routineWakeAt)) return;
@@ -355,6 +440,8 @@
           now,
           null,
         );
+        feedback.complete(doc,doc.events.at(-1),row);
+        if(failure) feedback.clear();
         mark();
         render();
         const next = [...list.children].find((entry) => entry.dataset.itemId === nextId);
@@ -370,6 +457,7 @@
     countdowns.render();
   }
   $('#mode').onchange = () => {
+    feedback.clear();
     if (personal()) render();
     else {
       if (composingNote) {
@@ -400,10 +488,12 @@
     e.preventDefault();
     const input = $('#add input');
     if (composing || imeEnter || !input.value.trim()) return;
-    D.create(doc, 'task', input.value.trim());
+    const added = D.create(doc, 'task', input.value.trim());
     input.value = '';
     mark();
     render();
+    if (doc.settings.animations !== false)
+      [...$('#tasks').children].find((entry) => entry.dataset.itemId === added.id)?.classList.add('task-added');
     input.focus();
   });
   route($('#new-routine'),'onclick',()=>routines.edit());
@@ -459,7 +549,11 @@
     const h=PaletteHolidays.calendar, info=element('p',h
       ? '祝日：内閣府「国民の祝日について」公式CSV（公共データ利用規約第1.0版）を日付・名称に変換。'+h.first+'～'+h.last+'年、'+h.count+'件。取得 '+h.retrieved+'、変換 '+h.converted+'。'
       : '祝日データが未確認です。祝日調整時は元の指定日で暫定表示します。');
-    $('#contents').append(s,info);
+    const label=element('label',''), motion=document.createElement('input');
+    motion.type='checkbox'; motion.checked=doc.settings.animations!==false;
+    motion.onchange=()=>{doc.settings.animations=motion.checked;feedback.clear();mark();};
+    label.append(motion,'達成演出を表示する');
+    $('#contents').append(s,label,info);
   });
   route($('#history'), 'onclick', history.open);
   notice.onclick = manage;
@@ -490,6 +584,7 @@
       failure =
         '端末内保存を利用できません。既存データは上書きしません。 ' + e.message;
     }
+    feedback.load(doc); published=feedback.checkpoint();
     maskToken=readMask();
     if(maskToken) {
       if(!doc.settings.privateMode) {
@@ -519,6 +614,8 @@
   }
   function rollover() {
     if (!ready || storageOp) return;
+    feedback.sync();
+    refreshPeer();
     if (readable && !failure) {
       const changed=updateDay();
       if (personal() && (changed || Date.now()>=routineWakeAt)) render();

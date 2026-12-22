@@ -47,11 +47,11 @@ function routineControls({ getDoc, commit, button }) {
       ? '指定日時：' + s.day + clock
       : '元の指定日：' + s.origin + ' → 出現：' + s.day + clock;
   }
-  function action(id, op) {
+  function action(id, op, completedRow) {
     const t = live(id);
     if (!t) return;
     const changed = op === 'return' ? R.revive(getDoc(), t) : R.take(getDoc(), t, op);
-    if (changed) commit();
+    if (changed) commit(op === 'complete' ? completedRow : null);
   }
   function edit(id) {
     const old = live(id),
@@ -283,7 +283,7 @@ function routineControls({ getDoc, commit, button }) {
       row.prepend(grip);
       row.querySelector('input').onchange = () => {
         const next = (row.nextElementSibling || row.previousElementSibling)?.dataset.itemId;
-        action(t.id, 'complete');
+        action(t.id, 'complete', row);
         focus(next, 'input');
       };
     }
@@ -299,6 +299,7 @@ function routineControls({ getDoc, commit, button }) {
             focus(t.id, '.name');
           });
         row.dataset.cycle = t.frequency;
+        row.dataset.itemId = t.id;
         name.className = 'name';
         name.title = t.name;
         row.append(
