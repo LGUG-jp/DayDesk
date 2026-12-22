@@ -134,3 +134,26 @@ dialog::backdrop { background:#26361c66 }
 #contents .task-actions { display:flex; flex-wrap:wrap; gap:6px }
 #contents .hidden-task { display:flex; align-items:center; gap:8px; justify-content:space-between }
 .done-dot { color:#418143 }
+
+/* 周期を色と文字の双方で識別。展開時もカード自体のグリッド寸法は変えない。 */
+#routines .entry[data-cycle] { border-radius:7px; margin:3px 0; padding-inline:6px; gap:6px; height:clamp(40px,5.6vh,58px) }
+[data-cycle=daily] { background:#DCF0D5 }
+[data-cycle=weekly] { background:#D5EBFF }
+[data-cycle=monthly] { background:#EAD9FA }
+[data-cycle=quarterly], [data-cycle=semiannual] { background:#FFD6A0 }
+[data-cycle=annual] { background:#FFC5D3 }
+#routines .task-grip { cursor:grab; padding:4px; background:transparent; border:0 }
+#routines .drop-before { box-shadow:inset 0 3px var(--focus) }
+#routines .drop-after { box-shadow:inset 0 -3px var(--focus) }
+#routine-waiting { overflow:auto; max-height:38%; min-height:0 }
+.routine-wait-row { padding:5px 0; border-bottom:1px solid #d6d2b9; display:grid; grid-template-columns: minmax(0,1fr) auto; gap:3px }
+.routine-wait-row .name { text-align:left; overflow:hidden; text-overflow:ellipsis; }
+.routine-wait-row .detail { grid-column:1/-1; font-size:.85rem; overflow-wrap:anywhere }
+.routine-editor { display:grid; align-items:start; gap:8px; line-height:1.4 }
+.routine-editor label { display:block }
+.routine-editor fieldset { margin:0; padding:5px; border:1px solid #b7b08b; border-radius:5px }
+#contents .routine-editor input:not([type=checkbox]) { margin:3px 0 }
+.routine-editor .checks label { display:inline-flex; align-items:center; gap:3px; margin-right:9px }
+#contents .routine-editor input[type=checkbox] { width:auto; margin:0 }
+.routine-editor [hidden] { display:none }
+.routine-editor .preview { margin:0; padding:8px; background:#eef1dc; border-radius:6px }

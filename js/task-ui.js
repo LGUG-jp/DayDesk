@@ -102,6 +102,9 @@ function taskControls({getDoc, commit, button}) {
     }));
     box.append(form,actions);name.focus();
   }
+  const bindGrip=listReorder(list,()=>PaletteTasks.active(getDoc()),(id,pos)=>{
+    if(PaletteTasks.move(getDoc(),id,pos)){commit();focusRow(id,'.task-grip');}
+  });
   function shift(t,step) {
     const rows=PaletteTasks.active(getDoc()), i=rows.findIndex(x=>x.id===t.id);
     if(i>=0 && PaletteTasks.move(getDoc(),t.id,i+step)){commit();focusRow(t.id,'.task-grip');}
@@ -128,57 +131,10 @@ function taskControls({getDoc, commit, button}) {
       if(!['ArrowUp','ArrowDown'].includes(e.key)) return;
       e.preventDefault();shift(t,e.key==='ArrowUp'?-1:1);
     };
-    grip.ondragstart=e=>{
-      dragged=t.id;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',t.id);
-      e.dataTransfer.setDragImage(row,12,row.clientHeight/2);
-    };
+    bindGrip(grip,row,t.id);
     const label=row.querySelector('.name');label.title=t.name+'（編集）';label.onclick=()=>edit(t);
     row.prepend(grip,progress);label.after(weight);
   }
-  let dragged=null, frame=0, pointerY=null, before=null, marker=null;
-  let guidedY=null, guidedScroll=null;
-  function clearGuide(){
-    marker?.classList.remove('drop-before','drop-after');marker=null;before=null;
-    guidedY=null;guidedScroll=null;
-  }
-  function stop(){
-    cancelAnimationFrame(frame);frame=0;dragged=null;pointerY=null;clearGuide();
-  }
-  function guide(force=false){
-    const scrollTop=list.scrollTop;
-    if(!force && guidedY===pointerY && guidedScroll===scrollTop && (!marker || marker.isConnected)) return;
-    clearGuide();
-    guidedY=pointerY;guidedScroll=scrollTop;
-    const peers=[...list.children].filter(r=>r.dataset.itemId!==dragged);
-    const target=peers.find(r=>{const b=r.getBoundingClientRect();return pointerY<b.top+b.height/2;});
-    marker=target||peers.at(-1);before=target?.dataset.itemId||null;
-    marker?.classList.add(target?'drop-before':'drop-after');
-  }
-  function scroll(){
-    frame=0;
-    if(!dragged || pointerY===null) return;
-    const rect=list.getBoundingClientRect();
-    if(pointerY<rect.top+35) list.scrollTop-=10;
-    else if(pointerY>rect.bottom-35) list.scrollTop+=10;
-    guide();frame=requestAnimationFrame(scroll);
-  }
-  list.addEventListener('dragover',e=>{
-    if(!dragged)return;
-    e.preventDefault();e.dataTransfer.dropEffect='move';pointerY=e.clientY;guide();
-    if(!frame) frame=requestAnimationFrame(scroll);
-  });
-  list.addEventListener('dragleave',e=>{
-    if(!list.contains(e.relatedTarget)){pointerY=null;clearGuide();}
-  });
-  list.addEventListener('drop',e=>{
-    if(!dragged)return;
-    e.preventDefault();pointerY=e.clientY;guide(true);
-    const id=dragged, others=PaletteTasks.active(getDoc()).filter(t=>t.id!==id);
-    const pos=before?others.findIndex(t=>t.id===before):others.length;
-    stop();
-    if(PaletteTasks.move(getDoc(),id,pos)){commit();focusRow(id,'.task-grip');}
-  });
-  document.addEventListener('dragend',stop);
   function hidden(){
     const box=contents('今日はしない'), doc=getDoc(), {states}=PaletteData.replay(doc);
     for(const t of [...doc.items].sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id))) {

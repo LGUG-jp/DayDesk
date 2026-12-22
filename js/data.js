@@ -72,7 +72,7 @@ const PaletteData = (() => {
     if (kind === 'routine')
       Object.assign(t, {
         frequency: 'daily',
-        time: '08:30',
+        time: '00:00',
         weekdays: [],
         monthDay: 1,
         month: 1,
@@ -206,6 +206,10 @@ const PaletteData = (() => {
       ['standard', 'piyochiku'].includes(d.settings.theme) &&
         typeof d.settings.privateMode === 'boolean',
     );
+    if (d.settings.routineOrder !== undefined) {
+      const o=d.settings.routineOrder;
+      check(obj(o)&&date(o.day)&&Array.isArray(o.ids)&&o.ids.every(id)&&new Set(o.ids).size===o.ids.length);
+    }
     const seen = new Set();
     for (const t of d.items) {
       check(
@@ -235,6 +239,12 @@ const PaletteData = (() => {
           check(date(t.date) && (t.iconId === null || id(t.iconId)));
           break;
         case 'routine':
+          check([t.starts,t.through,t.armed].every(v=>v===undefined||date(v)) &&
+            (t.holidayMode===undefined || ['none','before','after','skip'].includes(t.holidayMode)) &&
+            (t.holidays===undefined || typeof t.holidays==='boolean') &&
+            (t.weekend===undefined || typeof t.weekend==='boolean') &&
+            (t.holidayMode===undefined || t.holidayMode==='none' || t.weekend!==false || t.holidays!==false) &&
+            (t.lastReason===undefined || ['完了済み','今回はしない'].includes(t.lastReason)));
           check(
             [
               'daily',
@@ -263,7 +273,7 @@ const PaletteData = (() => {
     }
     const {states} = replay(d);
     for (const t of d.items) {
-      if (t.deletedAt !== undefined) check(t.kind === 'task' && states.get(t.id) === 'hidden');
+      if (t.deletedAt !== undefined) check(stamp(t.deletedAt) && (t.kind === 'routine' || (t.kind === 'task' && states.get(t.id) === 'hidden')));
     }
     return d;
   }

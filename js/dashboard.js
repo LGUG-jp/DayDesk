@@ -9,7 +9,7 @@ const statuses = ['未着手','着手中','保留中','回答待ち'];
 const weights = ['ライト','ミドル','ヘビー','超ヘビー'];
 let weightTheme = 0;
 const dates = [5,11,26,32,98,112];
-const deadlines = [['today','本日まで！'],['near','明日まで'],['soon','あと3日'],['later','あと14日']];
+const deadlines = [['today','本日まで'],['near','明日まで'],['soon','あと3日'],['later','あと14日']];
 let plans, historyItems, hiddenItems, waitingItems;
 let privateMode = false;
 

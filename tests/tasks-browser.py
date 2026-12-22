@@ -104,15 +104,15 @@ def run(ctx):
     target=p.locator('#tasks .entry').last
     target.locator('.name').click()
     p.get_by_label('締め切り（任意）').fill('2026-12-31');p.get_by_role('button',name='保存',exact=True).click()
-    assert target.locator('.badge').inner_text()=='本日まで！'
+    assert target.locator('.badge').inner_text()=='本日まで'
     target.locator('.name').click();p.get_by_role('button',name='今日はしない').click()
     saved();p.clock.set_fixed_time('2027-01-01T12:00:00')
     p.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
-    assert counts()==104 and target.locator('.badge').inner_text()=='1日超過！'
+    assert counts()==104 and target.locator('.badge').inner_text()=='1日超過'
     target.locator('.name').click();p.get_by_role('button',name='今日はしない').click()
     saved();p.clock.set_fixed_time('2027-01-02T12:00:00');p.reload()
     p.wait_for_function("document.querySelectorAll('#tasks .entry').length===104")
-    assert target.locator('.badge').inner_text()=='2日超過！'
+    assert target.locator('.badge').inner_text()=='2日超過'
     # Failed write retains task edits and is never reported as saved.
     saved()
     p.evaluate("PaletteStore.write=async()=>{throw new DOMException('quota','QuotaExceededError')};void 0")

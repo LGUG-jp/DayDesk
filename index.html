@@ -24,7 +24,8 @@
   <section class="panel column">
     <div class="line"><h2>ルーチン</h2><small id="routine-count"></small><button id="new-routine" aria-label="ルーチン追加">＋</button></div>
     <div class="list" id="routines"></div>
-    <button id="waiting">▸　待機中</button>
+    <button id="waiting" aria-expanded="false" aria-controls="routine-waiting">▸　待機中</button>
+    <div id="routine-waiting" hidden></div>
   </section>
   <section class="panel done">
     <div><h2>今日の完了</h2><output>8</output> 件</div>
@@ -45,9 +46,15 @@
 </dialog>
 <script src="js/icons.js"></script>
 <script src="js/data.js"></script>
+<script src="assets/holidays/japan.js"></script>
+<script src="js/holidays.js"></script>
+<script src="js/routine-calendar.js"></script>
+<script src="js/routine-model.js"></script>
 <script src="js/task-model.js"></script>
 <script src="js/store.js"></script>
 <script src="js/dashboard.js"></script>
+<script src="js/list-reorder.js"></script>
 <script src="js/task-ui.js"></script>
+<script src="js/routine-ui.js"></script>
 <script src="js/personal.js"></script>
 </html>
