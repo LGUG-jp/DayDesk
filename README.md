@@ -3,6 +3,12 @@
 
 [デザイン原案](docs/design/README.md) · [ロゴ・アイコン素材一覧](docs/design/icons/README.md)
 
+## 配布・庁内IISへの配置
+
+公開ディレクトリーにはGitHubのソースコードZIPではなく、承認済みmainから生成した**配布用ZIP**を配置します。開発・保守用PCで `npm ci --ignore-scripts` → `npm run test:package` → `npm run package` を実行すると、`dist/TaskPalette.zip` と生成記録 `dist/TaskPalette.manifest.json` を取得できます。IISや利用者PCではNode.js不要です。
+
+[生成・展開・IIS配置・更新・切り戻しの手順（PowerShell例）](docs/distribution.md)
+
 ## 端末内保存と移行
 
 展開先の `index.html` を開くと「自分のデータ」が表示されます。追加・完了・メモなどは同じブラウザ・プロファイル・場所で再開できます。「見本」は架空データの試用で、編集しても自分のデータは変わりません。
@@ -41,8 +47,10 @@
 
 アプリの利用にはインストールやビルドは不要です。展開した `index.html` を直接開けます。以下は**開発者だけ**がリポジトリ直下で実行する手順です。Node.js 22以上（公式のフルICU版）を使用します。
 
-- **単体テスト**：`npm test`。ブラウザーや npm パッケージのインストールは不要です。
+- **配布版の生成・検証**：`npm ci --ignore-scripts` の後に `npm run test:package` と `npm run package`。詳しくは[配布手順](docs/distribution.md)を参照してください。
+- **単体テスト**：`npm ci --ignore-scripts` の後に `npm test`。ZIPの検証で開発依存を使用しますが、ブラウザーのインストールは不要です。
 - **ブラウザーQA**：`npm ci` でロック済みの開発依存を入れ、`npx playwright install chromium` でブラウザーを用意してから `npm run test:browser` を実行します。保存QAではローカルのHTTP/HTTPSを使用するため、ループバック通信を許可し、テスト証明書生成用の `openssl` をPATHに通してください。個人のブラウザープロファイルは使いません。
+- **配布ZIPのブラウザーQA**：ブラウザーQAの準備と `npm run package` の後に `npm run test:package:browser`。実際のZIPをOSの展開機能（WindowsはPowerShell、Unix系は `unzip`）で一時フォルダーに展開し、HTML直接起動とサブディレクトリー配信を検証します。
 - **既存のブラウザーを使う場合**：Chromium系の実行ファイルを `CHROMIUM_PATH` に指定すると、ブラウザーのダウンロードは不要です。PowerShellの例：`$env:CHROMIUM_PATH = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'`。
 - **個別に実行**：`node tests/browser/storage.cjs`（保存・復元）、`node tests/browser/tasks.cjs`（今日のタスク）、`node tests/browser/routines.cjs`（ルーチン）、`node tests/browser/note.cjs`（付箋メモ）、`node tests/browser/countdown.cjs`（カウントダウン）、`node tests/browser/history.cjs`（今日の完了）。ルーチン・付箋・カウントダウン・完了履歴のスクリーンショットは各テストで `SCREENSHOT` に出力先を指定します。
 - **全機能をまたぐ保存テスト**：`node tests/browser/all-data.cjs` は、独立した複数のプロファイルで直接起動とローカルHTTPを往復し、各機能を同時に含む架空のJSON・再起動後の表示・旧v1の読込を照合します。`node tests/browser/save-exit.cjs` は保存中の再読込警告と、確定前にタブを破棄した後の保存値を確認します。どちらも `npm run test:browser` に含まれます。
