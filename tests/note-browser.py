@@ -175,6 +175,23 @@ with sync_playwright() as w:
     note.focus()
     note.blur()
     stable(p)
+
+    # Cancelled IME conversion (Escape) must also leave the storage generation
+    # and original CRLF JSON untouched, so the other tab can still save.
+    note.focus()
+    note.evaluate("""el => {
+      const original = el.value;
+      el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' }));
+      el.value += 'にほん';
+      el.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true, data: 'にほん' }));
+      el.value = original;
+      el.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true, data: '' }));
+      el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '' }));
+    }""")
+    stable(p)
+    note.blur()
+    stable(p)
+    assert note.input_value() == "CRLF行1\n\nCRLF行3"
     other_note.fill("他タブで追記したメモ")
     other_note.blur()
     other.wait_for_function("document.querySelector('#storage').textContent !== '保存中…'", polling=50)

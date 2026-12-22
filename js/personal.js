@@ -19,18 +19,23 @@
     composingNote = false,
     noteTimer;
   const notice = $('#storage');
+  const note = $('textarea');
+  // textarea exposes LF even when a restored JSON note contains CRLF or bare CR.
+  const textareaValue = (text) => text.replace(/\r\n?/g, '\n');
+  const unsaved = () => revision !== saved ||
+    (composingNote && textareaValue(doc.note) !== note.value);
   function status() {
     notice.textContent = !ready
       ? '読込中'
       : failure
         ? '未保存・対処'
-        : revision !== saved
+        : unsaved()
           ? '保存中…'
           : '保存・復元';
     notice.title = failure || '端末内保存・JSONバックアップ';
     if ($('#store-status'))
       $('#store-status').textContent =
-        failure || (revision === saved ? '端末内に保存済み' : '保存中…');
+        failure || (unsaved() ? '保存中…' : '端末内に保存済み');
   }
   const mark = (debounce = false) => {
     revision++;
@@ -245,8 +250,6 @@
       rollover();
     }, delay);
   }
-  // textarea exposes LF even when a restored JSON note contains CRLF or bare CR.
-  const textareaValue = (text) => text.replace(/\r\n?/g, '\n');
   function render() {
     if (!personal()) return;
     const { states, active } = D.replay(doc),
@@ -326,7 +329,10 @@
   $('#mode').onchange = () => {
     if (personal()) render();
     else {
-      composingNote = false;
+      if (composingNote) {
+        composingNote = false;
+        commitNote();
+      }
       flush();
       privateMode = false;
       weightTheme = 0;
@@ -358,12 +364,18 @@
   });
   route($('#new-routine'),'onclick',()=>routines.edit());
   route($('#waiting'),'onclick',routines.toggle);
-  const note = $('textarea');
-  function noteChanged() {
-    if (personal() && textareaValue(doc.note) !== note.value) {
+  function commitNote() {
+    if (textareaValue(doc.note) !== note.value) {
       doc.note = note.value;
       mark(true);
     }
+  }
+  function noteChanged() {
+    if (!personal()) return;
+    // Keep provisional IME text in the textarea only. Cancelling a conversion
+    // must not rewrite an unchanged note or invalidate another tab's revision.
+    if (composingNote) status();
+    else commitNote();
   }
   note.oninput = noteChanged;
   note.addEventListener('compositionstart', () => { if (personal()) composingNote = true; });
@@ -432,7 +444,7 @@
   });
   notice.onclick = manage;
   window.addEventListener('beforeunload', (e) => {
-    if (revision !== saved) {
+    if (unsaved()) {
       e.preventDefault();
       e.returnValue = '';
     }
