@@ -267,3 +267,98 @@ test('all weekly slots skipped: waiting remains manually actionable without incr
   assert.equal(R.list(d, n).waiting.length, 1);
   assert.equal(D.completed(d).length, 0);
 });
+test('undo rolls back through so subsequent edits keep the undone occurrence; legacy undo keeps local day', () => {
+  const d = D.empty(),
+    at = date('2026-12-22T09:00'),
+    t = R.add(d, '朝', { ...C.defaults(), time: '08:30' }, at);
+  assert.ok(R.take(d, t, 'complete', at));
+  assert.ok(R.undo(d, t, at));
+  assert.equal(t.through, undefined);
+  assert.ok(R.edit(t, '朝', { ...C.defaults(), time: '10:00' }, at));
+  assert.equal(R.describe(t, at).origin, '2026-12-22');
+  assert.equal(R.describe(t, at).active, false);
+  assert.equal(R.describe(t, date('2026-12-22T10:00')).active, true);
+  // Second occurrence completed via revival then undone preserves first completion cursor.
+  assert.ok(R.take(d, t, 'complete', date('2026-12-22T10:00')));
+  assert.ok(R.revive(d, t, date('2026-12-22T10:05')));
+  assert.ok(R.take(d, t, 'complete', date('2026-12-22T10:06')));
+  assert.ok(R.undo(d, t, date('2026-12-22T10:07')));
+  assert.equal(t.through, '2026-12-22');
+  assert.ok(R.edit(t, '朝', { ...C.defaults(), time: '11:00' }, date('2026-12-22T10:08')));
+  assert.equal(R.describe(t, date('2026-12-22T10:08')).origin, '2026-12-23');
+  assert.deepEqual(D.parse(JSON.stringify(d)), d);
+  // Legacy completion timestamp whose UTC date precedes local day still restores local day on undo.
+  const d2 = D.empty(),
+    leg = D.create(d2, 'routine', '旧完了', date('2026-12-22T00:30'));
+  D.action(d2, leg.id, 'complete', date('2026-12-22T00:30'), '2026-12-21T15:30:00.000Z');
+  R.sync(d2, date('2026-12-22T00:30'));
+  assert.ok(R.undo(d2, leg, date('2026-12-22T00:35')));
+  assert.equal(leg.armed, '2026-12-22');
+});
+test('early revival completion absorbs same-timestamp holiday collisions for before/after modes', () => {
+  // before: 2026-09-18..23 all map to 2026-09-18 08:30.
+  const d1 = D.empty(),
+    t1 = R.add(
+      d1,
+      '前倒し',
+      { ...C.defaults(), time: '08:30', holidayMode: 'before' },
+      date('2026-09-17T09:00'),
+    );
+  assert.ok(R.take(d1, t1, 'complete', date('2026-09-17T09:00')));
+  assert.ok(R.revive(d1, t1, date('2026-09-18T07:00')));
+  assert.ok(R.take(d1, t1, 'complete', date('2026-09-18T07:00')));
+  assert.equal(R.describe(t1, date('2026-09-18T08:30')).active, false);
+  assert.equal(R.describe(t1, date('2026-09-18T08:30')).day, '2026-09-24');
+  // after: 2026-09-19..24 all map to 2026-09-24 08:30.
+  const d2 = D.empty(),
+    t2 = R.add(
+      d2,
+      '繰越',
+      { ...C.defaults(), time: '08:30', holidayMode: 'after' },
+      date('2026-09-18T09:00'),
+    );
+  assert.ok(R.take(d2, t2, 'complete', date('2026-09-18T09:00')));
+  assert.ok(R.revive(d2, t2, date('2026-09-24T07:00')));
+  assert.ok(R.take(d2, t2, 'complete', date('2026-09-24T07:00')));
+  assert.equal(R.describe(t2, date('2026-09-24T08:30')).active, false);
+  assert.equal(R.describe(t2, date('2026-09-24T08:30')).day, '2026-09-25');
+});
+test('edit ignores weekday order / irrelevant fields and skips no-op writes; same-day skip sync allows edit/calendar update', () => {
+  const d = D.empty(),
+    at = date('2026-12-22T09:00'),
+    w = R.add(
+      d,
+      '週次',
+      { ...C.defaults(), frequency: 'weekly', weekdays: [5, 1], time: '13:00' },
+      at,
+    );
+  assert.deepEqual(w.weekdays, [1, 5]);
+  assert.equal(w.time, '00:00');
+  w.armed = '2026-12-25';
+  const beforeUpdated = w.updated;
+  assert.equal(
+    R.edit(w, '週次', { ...C.defaults(), frequency: 'weekly', weekdays: [1, 5], time: '00:00' }, date('2026-12-22T09:05')),
+    false,
+  );
+  assert.equal(w.updated, beforeUpdated);
+  assert.equal(w.armed, '2026-12-25');
+  assert.equal(
+    R.edit(w, '週次改', { ...C.defaults(), frequency: 'weekly', weekdays: [5, 1], time: '00:00' }, date('2026-12-22T09:06')),
+    true,
+  );
+  assert.equal(w.armed, '2026-12-25');
+  // Holiday skip synced on the holiday itself still lets same-day switch to holidayMode=none appear today.
+  const d2 = D.empty(),
+    s = R.add(
+      d2,
+      '休日スキップ',
+      { ...C.defaults(), holidayMode: 'skip' },
+      date('2026-09-19T08:00'),
+    );
+  R.sync(d2, date('2026-09-21T10:00'));
+  assert.equal(s.through, '2026-09-20');
+  assert.equal(R.describe(s, date('2026-09-21T10:00')).active, false);
+  assert.ok(R.edit(s, '休日スキップ', { ...C.defaults(), holidayMode: 'none' }, date('2026-09-21T10:05')));
+  assert.equal(R.describe(s, date('2026-09-21T10:05')).active, true);
+  assert.equal(R.describe(s, date('2026-09-21T10:05')).day, '2026-09-21');
+});

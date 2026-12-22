@@ -27,9 +27,28 @@ const PaletteRoutines = (() => {
       };
     return { ...o, active: !!t.armed || o.at <= now.getTime(), reason: t.lastReason || '未到来' };
   }
+  const eventOrigin = (e) =>
+    e.occurrence && e.occurrence.endsWith('T00:00:00.000Z') ? e.occurrence.slice(0, 10) : e.day;
+  function normalizeOpts(r) {
+    const d = C.defaults();
+    const freq = r.frequency ?? d.frequency;
+    const mode = r.holidayMode ?? d.holidayMode;
+    return {
+      frequency: freq,
+      time: freq === 'daily' ? (r.time ?? d.time) : '00:00',
+      weekdays: freq === 'weekly' ? [...(r.weekdays ?? d.weekdays)].sort((a, b) => a - b) : [],
+      monthDay: ['daily', 'weekly'].includes(freq) ? d.monthDay : (r.monthDay ?? d.monthDay),
+      month: ['quarterly', 'semiannual', 'annual'].includes(freq) ? (r.month ?? d.month) : d.month,
+      holidayMode: mode,
+      weekend: mode === 'none' ? true : (r.weekend ?? d.weekend),
+      holidays: mode === 'none' ? true : (r.holidays ?? d.holidays),
+    };
+  }
   function config(t, opts) {
     if (!C.valid(opts)) throw Error('周期の設定を確認してください。');
-    for (const k of Object.keys(C.defaults())) t[k] = Array.isArray(opts[k]) ? [...opts[k]] : opts[k];
+    const normalized = normalizeOpts(opts);
+    for (const k of Object.keys(C.defaults()))
+      t[k] = Array.isArray(normalized[k]) ? [...normalized[k]] : normalized[k];
   }
   function initialize(t, now, cal = defaultCal) {
     t.starts = C.localDay(now);
@@ -49,9 +68,12 @@ const PaletteRoutines = (() => {
     return initialize(t, now, cal);
   }
   // After an action, compress all already-due nominal slots into a single cursor.
-  // Even a future nominal date can have moved back to today, so continue until the first future occurrence.
+  // Even a future nominal date can have moved back to today (or collided with the acted occurrence),
+  // so continue until the first strictly later occurrence.
   function consumed(t, now, o, cal) {
     const today = C.localDay(now);
+    const cutoff = Number.isFinite(o.at) ? Math.max(now.getTime(), o.at) : now.getTime();
+    const cutoffDay = o.day && o.day > today ? o.day : today;
     // For roll-forward, earlier candidates may still be waiting through a long holiday; start
     // just before the current closed run. For all other modes no date before yesterday can be future.
     let anchor = today;
@@ -66,7 +88,7 @@ const PaletteRoutines = (() => {
     high = later(high, C.plus(from, -1));
     for (let n = C.nominal(t, from); n && n.length === 10; n = C.nominal(t, C.plus(n, 1))) {
       const s = C.occurrence(t, n, cal);
-      if (!s.day ? n > today : s.at > now.getTime()) break;
+      if (!s.day ? n > cutoffDay : s.at > cutoff) break;
       high = n;
     }
     return high;
@@ -97,18 +119,32 @@ const PaletteRoutines = (() => {
       .find((e) => e.target === t.id);
     if (!prev || t.deletedAt || D.replay(d).states.get(t.id) !== 'done') return false;
     D.action(d, t.id, 'undo', now);
-    t.armed = prev.occurrence.slice(0, 10);
+    const { active } = D.replay(d);
+    let maxThrough = null;
+    for (const e of d.events) {
+      if (e.target !== t.id) continue;
+      if ((e.op === 'complete' && active.has(e.id)) || e.op === 'skip') {
+        maxThrough = later(maxThrough, eventOrigin(e));
+      }
+    }
+    if (maxThrough) t.through = maxThrough;
+    else delete t.through;
+    t.armed = eventOrigin(prev);
     delete t.lastReason;
     return true;
   }
   function edit(t, name, opts, now = new Date()) {
-    if (!name.trim() || !C.valid(opts) || t.deletedAt) return false;
+    const trimmed = name.trim();
+    if (!trimmed || !C.valid(opts) || t.deletedAt) return false;
+    const prevOpts = normalizeOpts(t),
+      nextOpts = normalizeOpts(opts);
     const changed = Object.keys(C.defaults()).some(
-      (k) => JSON.stringify(t[k] ?? C.defaults()[k]) !== JSON.stringify(opts[k]),
+      (k) => JSON.stringify(prevOpts[k]) !== JSON.stringify(nextOpts[k]),
     );
-    t.name = name.trim();
+    if (trimmed === t.name && !changed) return false;
+    t.name = trimmed;
     if (changed) {
-      config(t, opts);
+      config(t, nextOpts);
       t.starts = C.localDay(now);
       delete t.armed;
     }
@@ -158,16 +194,17 @@ const PaletteRoutines = (() => {
         changed = true;
       }
     }
+    const yesterday = C.plus(today, -1);
     for (const t of d.items) {
       if (t.kind !== 'routine' || t.deletedAt) continue;
       const s = describe(t, now, cal);
-      // Remember elapsed skipped slots without inventing completions or a history row per missed day.
-      if (!t.armed && t.holidayMode === 'skip') {
+      // Remember elapsed skipped slots before today without inventing completions or locking out same-day edits/calendar updates.
+      if (!t.armed && t.holidayMode === 'skip' && yesterday) {
         const begin = start(t),
           first = C.nominal(t, begin);
-        if (first && first <= today && first !== s.origin && !C.adjust(t, first, cal).day) {
-          const until = s.origin && s.origin <= today ? C.plus(s.origin, -1) : today;
-          if (until >= begin) {
+        if (first && first <= yesterday && first !== s.origin && !C.adjust(t, first, cal).day) {
+          const until = s.origin && s.origin <= yesterday ? C.plus(s.origin, -1) : yesterday;
+          if (until && until >= begin) {
             t.through = until;
             changed = true;
           }

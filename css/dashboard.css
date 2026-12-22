@@ -137,16 +137,17 @@ dialog::backdrop { background:#26361c66 }
 
 /* 周期を色と文字の双方で識別。展開時もカード自体のグリッド寸法は変えない。 */
 #routines .entry[data-cycle] { border-radius:7px; margin:3px 0; padding-inline:6px; gap:6px; height:clamp(40px,5.6vh,58px) }
-[data-cycle=daily] { background:#DCF0D5 }
-[data-cycle=weekly] { background:#D5EBFF }
-[data-cycle=monthly] { background:#EAD9FA }
-[data-cycle=quarterly], [data-cycle=semiannual] { background:#FFD6A0 }
-[data-cycle=annual] { background:#FFC5D3 }
+#routines .entry[data-cycle]:hover { box-shadow:inset 0 0 0 1px #766d4e }
+#routines .entry[data-cycle=daily], .routine-wait-row[data-cycle=daily] { background:#DCF0D5 }
+#routines .entry[data-cycle=weekly], .routine-wait-row[data-cycle=weekly] { background:#D5EBFF }
+#routines .entry[data-cycle=monthly], .routine-wait-row[data-cycle=monthly] { background:#EAD9FA }
+#routines .entry[data-cycle=quarterly], #routines .entry[data-cycle=semiannual], .routine-wait-row[data-cycle=quarterly], .routine-wait-row[data-cycle=semiannual] { background:#FFD6A0 }
+#routines .entry[data-cycle=annual], .routine-wait-row[data-cycle=annual] { background:#FFC5D3 }
 #routines .task-grip { cursor:grab; padding:4px; background:transparent; border:0 }
 #routines .drop-before { box-shadow:inset 0 3px var(--focus) }
 #routines .drop-after { box-shadow:inset 0 -3px var(--focus) }
 #routine-waiting { overflow:auto; max-height:38%; min-height:0 }
-.routine-wait-row { padding:5px 0; border-bottom:1px solid #d6d2b9; display:grid; grid-template-columns: minmax(0,1fr) auto; gap:3px }
+.routine-wait-row { padding:6px 8px; border-radius:7px; margin:3px 0; border-bottom:1px solid #d6d2b9; display:grid; grid-template-columns: minmax(0,1fr) auto; gap:3px }
 .routine-wait-row .name { text-align:left; overflow:hidden; text-overflow:ellipsis; }
 .routine-wait-row .detail { grid-column:1/-1; font-size:.85rem; overflow-wrap:anywhere }
 .routine-editor { display:grid; align-items:start; gap:8px; line-height:1.4 }

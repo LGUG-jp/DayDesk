@@ -233,6 +233,18 @@
   const tasks = taskControls({getDoc: () => doc, commit: () => { mark(); render(); }, button});
   let routineWakeAt=Infinity, wakeTimer;
   const routines=routineControls({getDoc:()=>doc,commit:()=>{PaletteRoutines.sync(doc);mark();render();},button});
+  function scheduleWake() {
+    clearTimeout(wakeTimer);
+    if (!personal() || !Number.isFinite(routineWakeAt)) return;
+    const delay = Math.min(2147483647, Math.max(1, routineWakeAt - Date.now()));
+    wakeTimer = setTimeout(() => {
+      if (Date.now() < routineWakeAt) {
+        scheduleWake();
+        return;
+      }
+      rollover();
+    }, delay);
+  }
   function render() {
     if (!personal()) return;
     const { states, active } = D.replay(doc),
@@ -248,8 +260,7 @@
     privateMode = doc.settings.privateMode;
     $('#tasks').replaceChildren();
     routineWakeAt=routines.render();
-    clearTimeout(wakeTimer);
-    if(Number.isFinite(routineWakeAt)) wakeTimer=setTimeout(rollover,Math.min(2147483647,Math.max(1,routineWakeAt-Date.now())));
+    scheduleWake();
     for (const t of items.filter(
       (t) => t.kind === 'task' && !t.deletedAt && states.get(t.id) === 'active',
     )) {
@@ -396,7 +407,9 @@
       if (!item?.deletedAt && states.get(e.target) === 'done' && latest.get(e.target) === e.id)
         line.append(
           button('取消', () => {
-            if(item.kind==='routine'){PaletteRoutines.undo(doc,item);PaletteRoutines.sync(doc);}
+            const current=doc.items.find(t=>t.id===e.target);
+            if(!current || current.deletedAt){dialog.close();return;}
+            if(current.kind==='routine'){if(!PaletteRoutines.undo(doc,current)){dialog.close();return;}PaletteRoutines.sync(doc);}
             else D.action(doc, e.target, 'undo');
             mark();
             render();

@@ -22,9 +22,9 @@ function routineControls({ getDoc, commit, button }) {
   const now = () => new Date();
   const active = () => R.list(getDoc()).active.map((x) => x.t);
   const live = (id) => getDoc().items.find((x) => x.kind === 'routine' && !x.deletedAt && x.id === id);
-  const focus = (id) => {
+  const focus = (id, sel = '.task-grip') => {
     const row = [...list.children].find((x) => x.dataset.itemId === id);
-    (row?.querySelector('.task-grip') || $('#new-routine')).focus();
+    (row?.querySelector(sel) || $('#new-routine')).focus();
   };
   const move = (id, pos) => {
     if (R.move(getDoc(), id, pos)) {
@@ -168,23 +168,27 @@ function routineControls({ getDoc, commit, button }) {
       const s = R.describe(t, at);
       preview.textContent = (s.active ? 'やること／' : '次回／') + details(s);
     }
-    form.onchange = update;
+    form.onchange = form.oninput = update;
     update();
     let composing = false,
-      locked = false;
+      locked = false,
+      lockTimer;
+    function guardEnter() {
+      locked = true;
+      clearTimeout(lockTimer);
+      lockTimer = setTimeout(() => {
+        locked = false;
+      }, 0);
+    }
     name.oncompositionstart = () => {
       composing = true;
     };
     name.oncompositionend = () => {
       composing = false;
-      locked = true;
-      setTimeout(() => (locked = false), 0);
+      guardEnter();
     };
     name.onkeydown = (e) => {
-      if (e.key === 'Enter' && (e.isComposing || composing || e.keyCode === 229)) {
-        locked = true;
-        setTimeout(() => (locked = false), 0);
-      }
+      if (e.key === 'Enter' && (e.isComposing || composing || e.keyCode === 229)) guardEnter();
     };
     form.onsubmit = (e) => {
       e.preventDefault();
@@ -210,6 +214,7 @@ function routineControls({ getDoc, commit, button }) {
       const act = button(s.active ? '今回はしない' : '今すぐ復活', () => {
         dialog.close();
         action(id, op);
+        focus(op === 'return' ? id : null, '.name');
       });
 
       actions.append(
@@ -217,7 +222,7 @@ function routineControls({ getDoc, commit, button }) {
         button('削除…', () => {
           const b = content('ルーチンを削除しますか？');
           b.append(
-            element('p', old.name),
+            element('p', live(id)?.name || old.name),
             button('キャンセル', () => edit(id)),
             button('削除する', () => {
               const t = live(id);
@@ -226,6 +231,7 @@ function routineControls({ getDoc, commit, button }) {
                 commit();
               }
               dialog.close();
+              $('#new-routine').focus();
             }),
           );
           b.querySelector('button').focus();
@@ -278,7 +284,7 @@ function routineControls({ getDoc, commit, button }) {
       row.querySelector('input').onchange = () => {
         const next = (row.nextElementSibling || row.previousElementSibling)?.dataset.itemId;
         action(t.id, 'complete');
-        focus(next);
+        focus(next, 'input');
       };
     }
     $('#waiting').textContent = (expanded ? '▾' : '▸') + ' 待機中 ' + groups.waiting.length + '件';
@@ -288,7 +294,10 @@ function routineControls({ getDoc, commit, button }) {
       for (const { t, s } of groups.waiting) {
         const row = element('div', '', 'routine-wait-row'),
           name = button(t.name, () => edit(t.id)),
-          back = button('今すぐ復活', () => action(t.id, 'return'));
+          back = button('今すぐ復活', () => {
+            action(t.id, 'return');
+            focus(t.id, '.name');
+          });
         row.dataset.cycle = t.frequency;
         name.className = 'name';
         name.title = t.name;
