@@ -184,8 +184,14 @@ async function main() {
     await setTime(moment(day3,'00:00'));
     await count(0); await assertRows(0);
     assert.equal(await historyDate().inputValue(),day3);
-    await setDate(day2);
+    // An empty/uncommitted date input must not crash 前日 navigation.
+    await historyDate().evaluate(e => { e.value = ''; });
+    await button('前日').click();
+    assert.equal(await historyDate().inputValue(),day2);
     await assertRows(3); assert.equal(await undo().count(),0);
+    assert.equal(await rows().first().evaluate(r =>
+      getComputedStyle(r.querySelector('time')).fontSize === getComputedStyle(r.querySelector('.history-name')).fontSize
+    ), true);
     await setTime(moment('2026-12-25','00:00'));
     assert.equal(await historyDate().inputValue(),day2);
     await assertRows(3); await count(0);

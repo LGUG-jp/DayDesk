@@ -188,7 +188,7 @@ dialog::backdrop { background:#26361c66 }
 .history-list { list-style:none; padding:0; margin:0 }
 .history-row { display:grid; grid-template-columns:auto auto auto minmax(0,1fr) auto; align-items:center; gap:8px; border-top:1px solid var(--olive); padding:6px 0; line-height:1.45 }
 .history-row time,.done output { font-variant-numeric:tabular-nums }
-.history-row time { font-weight:bold }
+.history-row time { font-size:var(--body); font-weight:bold }
 .history-kind { border-radius:.4em; padding:.1em .4em; background:var(--paper); border:1px solid var(--olive); font-size:.8em }
 .history-row button { font-size:.88em }
 .history-name { white-space:pre-wrap; overflow-wrap:anywhere }

@@ -19,8 +19,9 @@ function historyControls({getDoc,commit,button}) {
     const nav=element('div','','history-nav');
     date=document.createElement('input');
     date.type='date';date.min=lower;date.setAttribute('aria-label','履歴の日付');
-    prev=button('前日',()=>select(PaletteCalendar.plus(date.value,-1)));
-    next=button('翌日',()=>select(PaletteCalendar.plus(date.value,1)));
+    const anchor=()=>D.date(date.value)?date.value:chosen||D.day(new Date());
+    prev=button('前日',()=>select(PaletteCalendar.plus(anchor(),-1)));
+    next=button('翌日',()=>select(PaletteCalendar.plus(anchor(),1)));
     todayButton=button('今日',()=>select(D.day(new Date())));
     nav.append(prev,date,next,todayButton);
     date.onchange=()=>select(date.value);
