@@ -239,6 +239,11 @@ const PaletteData = (() => {
           check(date(t.date) && (t.iconId === null || id(t.iconId)));
           break;
         case 'routine':
+          if(t.heldDates!==undefined) {
+            check(Array.isArray(t.heldDates) && t.heldDates.every((pair,i,all)=>
+              Array.isArray(pair) && pair.length===2 && pair.every(date) && pair[0]<=pair[1]
+              && (!i || all[i-1][1]<pair[0])));
+          }
           check([t.starts,t.through,t.armed].every(v=>v===undefined||date(v)) &&
             (t.holidayMode===undefined || ['none','before','after','skip'].includes(t.holidayMode)) &&
             (t.holidays===undefined || typeof t.holidays==='boolean') &&

@@ -90,6 +90,16 @@ with sync_playwright() as w:
     p.locator("#new-routine").click();get("休日の場合").select_option("before")
     assert "祝日調整未確定" in p.locator(".routine-editor .preview").inner_text();close()
     p.locator("#guide").click();assert "1067件" in p.locator("#contents").inner_text();close()
+    # A user can do a future annual early, then change to daily without hiding months of work.
+    item="架空：周期を変更"
+    p.locator("#new-routine").click();get("ルーチン名").fill(item);get("周期").select_option("annual")
+    get("起点月・指定月").select_option("4");get("指定日").select_option("1");click("追加");stable()
+    if p.locator("#waiting").get_attribute("aria-expanded")!="true":p.locator("#waiting").click()
+    waiting=p.locator("#routine-waiting .routine-wait-row").filter(has_text=item)
+    waiting.get_by_text("今すぐ復活").click();p.get_by_label(item+"を完了").click();stable()
+    waiting.get_by_role("button",name=item,exact=True).click();get("周期").select_option("daily")
+    assert "2029-01-01" in p.locator(".routine-editor .preview").inner_text()
+    click("保存");stable();p.reload();stable();assert item in names()
     assert not net and not errors,(net,errors)
     print("PASS",b.version,"offline UI: six cycles/five colors, exact release, DnD/keyboard, restore/skip/undo, waiting 101, quota failure, range warning, zero network requests")
     ctx.close();b.close()

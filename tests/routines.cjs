@@ -362,3 +362,33 @@ test('edit ignores weekday order / irrelevant fields and skips no-op writes; sam
   assert.equal(R.describe(s, date('2026-09-21T10:05')).active, true);
   assert.equal(R.describe(s, date('2026-09-21T10:05')).day, '2026-09-21');
 });
+test('after a future annual completion, editing to daily releases intervening days but not the handled April 1', () => {
+  const d=D.empty(), at=date('2026-12-22T10:00'), t=R.add(d,'予定',
+    {...C.defaults(),frequency:'annual',month:4,monthDay:1},at);
+  assert.ok(R.revive(d,t,at));assert.ok(R.take(d,t,'complete',at));
+  assert.ok(R.edit(t,'予定',C.defaults(),at));
+  assert.equal(R.describe(t,at).origin,'2026-12-22');
+  assert.ok(R.take(d,t,'complete',at));assert.ok(R.undo(d,t,at));
+  assert.ok(R.take(d,t,'complete',at));assert.equal(R.describe(t,at).origin,'2026-12-23');
+  const copy=D.parse(JSON.stringify(d)), u=copy.items[0];
+  assert.ok(R.take(copy,u,'complete',date('2027-03-31T12:00')));
+  assert.equal(R.describe(u,date('2027-04-01T12:00')).origin,'2027-04-02');
+  assert.equal(D.completed(copy).filter(e=>e.occurrence==='2027-04-01T00:00:00.000Z').length,1);
+});
+test('editing an early completed weekly rule preserves its scattered original slots, not intervening dates',()=>{
+ const d=D.empty(),at=date('2026-12-22T10:00'),t=R.add(d,'週', {...C.defaults(),frequency:'weekly',weekdays:[3,5]},at);
+ for(let i=0;i<2;i++){assert.ok(R.revive(d,t,at));assert.ok(R.take(d,t,'skip',at));}
+ R.edit(t,'日',C.defaults(),at);assert.ok(R.take(d,t,'skip',at));
+ assert.equal(R.describe(t,at).origin,'2026-12-24');R.take(d,t,'skip',date('2026-12-24T10:00'));
+ assert.equal(R.describe(t,at).origin,'2026-12-26');
+});
+test('undo on a previously advanced date removes just its reservation after a rule edit',()=>{
+ const d=D.empty(),at=date('2026-12-22T10:00'),t=R.add(d,'年',{...C.defaults(),frequency:'annual',month:4,monthDay:1},at);
+ R.revive(d,t,at);R.take(d,t,'complete',at);R.edit(t,'日',C.defaults(),at);R.undo(d,t,at);
+ assert.equal(t.heldDates,undefined);assert.equal(t.armed,'2027-04-01');
+ assert.ok(R.take(d,t,'complete',at));assert.equal(R.describe(t,at).origin,'2026-12-22');
+ assert.deepEqual(D.parse(JSON.stringify(d)),d);
+ for(const invalid of [[['2027-02-30','2027-03-01']],[['2027-04-02','2027-04-01']],['2027-04-01']]){
+   const x=structuredClone(d);x.items[0].heldDates=invalid;assert.throws(()=>D.parse(JSON.stringify(x)));
+ }
+});

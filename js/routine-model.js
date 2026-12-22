@@ -13,8 +13,45 @@ const PaletteRoutines = (() => {
     const nextDay = C.plus(t.through, 1);
     return nextDay && later(base, nextDay);
   }
+  // Dates already handled under an older cadence. A scalar cursor is valid only
+  // for its own rule: finishing an April annual in December must not hide a new January daily.
+  const held = (t, day) => t.heldDates?.find(([lo, hi]) => lo <= day && day <= hi);
+  function nextAvailable(t, from, cal) {
+    while (from) {
+      const o = C.next(t, from, cal),
+        range = o && held(t, o.origin);
+      if (!range) return o;
+      from = C.plus(range[1], 1);
+    }
+    return null;
+  }
+  function reserve(t, spans, today) {
+    const all = [...(t.heldDates || []).filter(([, hi]) => hi >= today), ...spans];
+    all.sort((a, b) => a[0].localeCompare(b[0]));
+    const merged = [];
+    for (const [lo, hi] of all) {
+      const tail = merged.at(-1);
+      if (tail && (lo <= tail[1] || C.plus(tail[1], 1) === lo)) tail[1] = later(tail[1], hi);
+      else merged.push([lo, hi]);
+    }
+    if (merged.length) t.heldDates = merged;
+    else delete t.heldDates;
+  }
+  function slots(t, from, end) {
+    if (from > end) return [];
+    if (t.frequency === 'daily') return [[from, end]];
+    const spans = [];
+    for (let n = C.nominal(t, from); n && n <= end; n = C.nominal(t, C.plus(n, 1))) spans.push([n, n]);
+    return spans;
+  }
+  function preserveFuture(t, today) {
+    if (!t.through || t.through < today) return;
+    // Reserve dates matching the OLD rule, not intervening days of the new cadence.
+    reserve(t, slots(t, later(today, t.starts || today), t.through), today);
+    delete t.through;
+  }
   function describe(t, now = new Date(), cal = defaultCal) {
-    let o = t.armed ? C.occurrence(t, t.armed, cal) : C.next(t, start(t), cal);
+    let o = t.armed ? C.occurrence(t, t.armed, cal) : nextAvailable(t, start(t), cal);
     if (t.armed && o && !o.day) o = C.occurrence({ ...t, holidayMode: 'none' }, t.armed, cal);
     if (!o)
       return {
@@ -99,14 +136,36 @@ const PaletteRoutines = (() => {
     const state = D.replay(d).states.get(t.id);
     if (state !== 'active') D.action(d, t.id, 'return', now);
     D.action(d, t.id, op, now, key(s.origin));
-    t.through = consumed(t, now, s, cal);
+    const first = t.armed && nextAvailable(t, start(t), cal);
+    if (first && first.origin < s.origin && first.at < s.at && s.at > now.getTime()) {
+      // Re-completing an undone, formerly reserved future date must not advance
+      // the new rule's cursor across earlier, still unhandled occurrences.
+      let lo = s.day,
+        hi = s.day;
+      for (
+        let prev = C.plus(lo, -1);
+        prev && C.adjust(t, prev, cal).day === s.day;
+        prev = C.plus(lo, -1)
+      )
+        lo = prev;
+      for (let next = C.plus(hi, 1); next && C.adjust(t, next, cal).day === s.day; next = C.plus(hi, 1))
+        hi = next;
+      reserve(t, [[s.origin, s.origin], ...slots(t, lo, hi)], C.localDay(now));
+    } else t.through = consumed(t, now, s, cal);
     delete t.armed;
     t.lastReason = op === 'complete' ? '完了済み' : '今回はしない';
     return true;
   }
   function revive(d, t, now = new Date(), cal = defaultCal) {
     const s = describe(t, now, cal);
-    const candidate = s.origin || C.nominal(t, later(start(t), C.localDay(now)));
+    let candidate = s.origin;
+    if (!candidate) {
+      // Even a rule whose every automatic date is skipped may be revived manually.
+      // Do not resurrect an occurrence already consumed under an earlier cadence.
+      candidate = C.nominal(t, later(start(t), C.localDay(now)));
+      for (let span; candidate && (span = held(t, candidate)); )
+        candidate = C.nominal(t, C.plus(span[1], 1));
+    }
     if (s.active || !candidate || t.deletedAt) return false;
     if (D.replay(d).states.get(t.id) !== 'active') D.action(d, t.id, 'return', now);
     t.armed = candidate;
@@ -124,12 +183,25 @@ const PaletteRoutines = (() => {
     for (const e of d.events) {
       if (e.target !== t.id) continue;
       if ((e.op === 'complete' && active.has(e.id)) || e.op === 'skip') {
-        maxThrough = later(maxThrough, eventOrigin(e));
+        const day = eventOrigin(e);
+        if (!held(t, day)) maxThrough = later(maxThrough, day);
       }
     }
     if (maxThrough) t.through = maxThrough;
     else delete t.through;
     t.armed = eventOrigin(prev);
+    if (held(t, t.armed)) {
+      // Releasing a previously held day must leave its neighbouring completed days reserved.
+      t.heldDates = t.heldDates.flatMap(([lo, hi]) =>
+        t.armed < lo || t.armed > hi
+          ? [[lo, hi]]
+          : [
+              ...(lo < t.armed ? [[lo, C.plus(t.armed, -1)]] : []),
+              ...(t.armed < hi ? [[C.plus(t.armed, 1), hi]] : []),
+            ],
+      );
+      if (!t.heldDates.length) delete t.heldDates;
+    }
     delete t.lastReason;
     return true;
   }
@@ -144,6 +216,12 @@ const PaletteRoutines = (() => {
     if (trimmed === t.name && !changed) return false;
     t.name = trimmed;
     if (changed) {
+      if (
+        ['frequency', 'month', 'monthDay', 'weekdays'].some(
+          (k) => JSON.stringify(prevOpts[k]) !== JSON.stringify(nextOpts[k]),
+        )
+      )
+        preserveFuture(t, C.localDay(now));
       config(t, nextOpts);
       t.starts = C.localDay(now);
       delete t.armed;
