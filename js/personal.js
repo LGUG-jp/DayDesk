@@ -19,18 +19,23 @@
     composingNote = false,
     noteTimer;
   const notice = $('#storage');
+  const note = $('textarea');
+  // textarea exposes LF even when a restored JSON note contains CRLF or bare CR.
+  const textareaValue = (text) => text.replace(/\r\n?/g, '\n');
+  const unsaved = () => revision !== saved ||
+    (composingNote && textareaValue(doc.note) !== note.value);
   function status() {
     notice.textContent = !ready
       ? '読込中'
       : failure
         ? '未保存・対処'
-        : revision !== saved
+        : unsaved()
           ? '保存中…'
           : '保存・復元';
     notice.title = failure || '端末内保存・JSONバックアップ';
     if ($('#store-status'))
       $('#store-status').textContent =
-        failure || (revision === saved ? '端末内に保存済み' : '保存中…');
+        failure || (unsaved() ? '保存中…' : '端末内に保存済み');
   }
   const mark = (debounce = false) => {
     revision++;
@@ -299,7 +304,8 @@
       (Date.parse(t.date) - Date.parse(D.day(new Date()))) / 86400000,
       t.iconId,
     ]);
-    if (!composingNote && $('textarea').value !== doc.note) $('textarea').value = doc.note;
+    const noteText = textareaValue(doc.note);
+    if (!composingNote && $('textarea').value !== noteText) $('textarea').value = noteText;
     counts();
     drawPlans();
   }
@@ -323,6 +329,11 @@
   $('#mode').onchange = () => {
     if (personal()) render();
     else {
+      if (composingNote) {
+        composingNote = false;
+        commitNote();
+      }
+      flush();
       privateMode = false;
       weightTheme = 0;
       routines.reset();clearTimeout(wakeTimer);
@@ -353,22 +364,33 @@
   });
   route($('#new-routine'),'onclick',()=>routines.edit());
   route($('#waiting'),'onclick',routines.toggle);
-  const note = $('textarea');
-  function noteChanged() {
-    if (personal() && doc.note !== note.value) {
+  function commitNote() {
+    if (textareaValue(doc.note) !== note.value) {
       doc.note = note.value;
       mark(true);
     }
   }
+  function noteChanged() {
+    if (!personal()) return;
+    // Keep provisional IME text in the textarea only. Cancelling a conversion
+    // must not rewrite an unchanged note or invalidate another tab's revision.
+    if (composingNote) status();
+    else commitNote();
+  }
   note.oninput = noteChanged;
-  note.oncompositionstart = () => { if (personal()) composingNote = true; };
-  note.oncompositionend = () => {
+  note.addEventListener('compositionstart', () => { if (personal()) composingNote = true; });
+  note.addEventListener('compositionend', () => {
     if (!composingNote) return;
     composingNote = false;
     noteChanged();
     flush();
+  });
+  note.onblur = () => {
+    if (!personal()) return;
+    composingNote = false;
+    noteChanged();
+    flush();
   };
-  note.onblur = () => { if (personal()) flush(); };
   route($('#privacy'), 'onclick', () => {
     doc.settings.privateMode = !doc.settings.privateMode;
     mark();
@@ -422,7 +444,7 @@
   });
   notice.onclick = manage;
   window.addEventListener('beforeunload', (e) => {
-    if (revision !== saved) {
+    if (unsaved()) {
       e.preventDefault();
       e.returnValue = '';
     }
@@ -477,10 +499,15 @@
       if (personal()) render();
     }
   }
+  window.addEventListener('pagehide', () => {
+    if (personal() && !composingNote) flush();
+  });
   window.addEventListener('pageshow',rollover);
   window.addEventListener('focus',rollover);
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) rollover();
+    if (document.hidden) {
+      if (personal() && !composingNote) flush();
+    } else rollover();
   });
   setInterval(rollover, 60000);
   init();
