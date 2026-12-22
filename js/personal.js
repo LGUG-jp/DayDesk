@@ -21,7 +21,15 @@
   // A hide request takes effect synchronously, even before IndexedDB commits. This
   // location-scoped marker contains no plan data; clear only our own generation.
   const maskKey='TaskPalette-pending-mask:'+location.pathname.replace(/\/index\.html$/i,'/');
-  let maskToken;
+  let maskToken, peerMaskEpoch=0;
+  // Propagate only hiding. A tab that may be shared must never be revealed by
+  // another tab. Do not save stale documents or adopt the other tab's token.
+  window.addEventListener('storage', e=>{
+    if(e.storageArea!==localStorage || e.key!==maskKey || !e.newValue) return;
+    peerMaskEpoch++;
+    doc.settings.privateMode=true;
+    if(ready && personal()) countdowns.render();
+  });
   function readMask() { try { return localStorage.getItem(maskKey); } catch { return null; } }
   function rememberMask() {
     maskToken=D.uid();
@@ -181,15 +189,22 @@
           throw Error(
             '既存データを安全に確認できません。JSON退避後に再読込してください。',
           );
+        // Restoring data is not the user's explicit "show plans" action.
+        const wasMasked=doc.settings.privateMode, beforeWrite=peerMaskEpoch;
+        target.settings.privateMode ||= wasMasked;
         D.visit(target);
         PaletteRoutines.sync(target);
         rev = await S.write(db, rev, JSON.stringify(target));
         doc = target;
+        const hiddenDuringWrite=!doc.settings.privateMode && beforeWrite!==peerMaskEpoch;
+        if(hiddenDuringWrite) doc.settings.privateMode=true;
+        if(doc.settings.privateMode && !wasMasked && !hiddenDuringWrite) rememberMask();
         finishMask();
         readable = true;
         corrupt = false;
         failure = '';
         saved = ++revision;
+        if(hiddenDuringWrite) mark(); // persist a concurrent hide without exposing a frame
         if (personal()) render();
         manage('復元しました。');
       } catch (e) {
@@ -227,7 +242,9 @@
           result.note.length +
           '文字、履歴 ' +
           result.events.length +
-          '件。閉じると取り消します。';
+          '件。閉じると取り消します。' +
+          (doc.settings.privateMode && !result.settings.privateMode
+            ? '現在の目隠しを維持します。再表示はカードの目のボタンで行えます。' : '');
         commit.disabled = false;
       } catch {
         if (token === seq)
@@ -475,6 +492,7 @@
         if(readable) mark();
       } else if(readable) finishMask();
     }
+    if(peerMaskEpoch) doc.settings.privateMode=true; // hide received while loading IndexedDB
     ready = true;
     if (readable && !failure) updateDay();
     render();

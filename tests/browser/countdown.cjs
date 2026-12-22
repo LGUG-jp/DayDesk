@@ -134,8 +134,61 @@ async function main(){
     await ctx.close();
     ctx=await start();p=await page();
     assert.ok((await titles(p)).includes(fixture[0]));
+    // A different tab can be the one being shared, including an open editor.
+    const other=await page();
+    await other.locator('#plans .name').first().click();
+    assert.ok(await other.getByLabel('予定名',{exact:true}).inputValue());
+    await p.locator('#privacy').click();await ready(p);
+    await other.getByText('予定は非表示です。表示するにはカードの目のボタンを押してください。').waitFor();
+    assert.deepEqual(await titles(other),[]);
+    assert.doesNotMatch(await other.locator('dialog').ariaSnapshot(),/星空観察会|2028-|あと\d+日/);
+    assert.equal(await other.locator('dialog .plan-form, #plans img, #plans time').count(),0);
+    // Showing one tab must not unmask an already shared tab or revive its editor.
+    await p.locator('#privacy').click();await ready(p);
+    assert.deepEqual(await titles(other),[]);await other.close();
+
+    // A backup that requests privacy also hides an already-open list in a peer.
+    const listTab=await page();await listTab.locator('#all').click();
+    data.settings.privateMode=true;
+    await p.locator('#storage').click();
+    await p.getByLabel('復元するJSON').setInputFiles({name:'masked-example.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+    await btn(p,'全件を置き換える').click();await p.getByText('復元しました。',{exact:true}).waitFor();await close(p);
+    await listTab.getByText('予定は非表示です。表示するにはカードの目のボタンを押してください。').waitFor();
+    assert.deepEqual(await titles(listTab),[]);await listTab.close();
+
+    data.settings.privateMode=false;
+    await p.locator('#storage').click();
+    await p.getByLabel('復元するJSON').setInputFiles({name:'visible-example.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+    await btn(p,'全件を置き換える').click();await p.getByText('復元しました。',{exact:true}).waitFor();await close(p);
+    assert.deepEqual(await titles(p),[],'restoring a visible backup must not disclose plans during screen sharing');
+    await ctx.close();ctx=await start();p=await page(true);
+    assert.deepEqual(await p.evaluate(()=>window.exposures),[]);assert.deepEqual(await titles(p),[]);
+    await p.locator('#privacy').click();await ready(p);
+    assert.ok((await titles(p)).includes(fixture[0]));
+    // Hold the callback after IndexedDB actually commits a visible restore.
+    // A peer's concurrent hide is observed even though its stale document cannot be saved.
+    const racing=await page();
+    await p.evaluate(()=>{
+      const write=PaletteStore.write;
+      PaletteStore.write=async (...args)=>{
+        PaletteStore.write=write;
+        const rev=await write(...args);
+        await new Promise(resolve=>{window.releaseRestore=resolve;});
+        return rev;
+      };
+    });
+    await p.locator('#storage').click();
+    await p.getByLabel('復元するJSON').setInputFiles({name:'race-example.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+    await btn(p,'全件を置き換える').click();await p.waitForFunction(()=>typeof window.releaseRestore==='function');
+    await racing.locator('#privacy').click();await btn(racing,'未保存・対処').waitFor();
+    await p.locator('#privacy[aria-pressed=true]').waitFor();
+    await p.evaluate(()=>window.releaseRestore());
+    await p.getByText('復元しました。',{exact:true}).waitFor();await close(p);await ready(p);
+    assert.deepEqual(await titles(p),[]);await ctx.close();
+    ctx=await start();p=await page(true);
+    assert.deepEqual(await p.evaluate(()=>window.exposures),[]);assert.deepEqual(await titles(p),[]);
     assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
-    console.log('PASS countdown: CRUD, full-HD layout, 80 icons, ordering, hidden cold start, DST-safe local days, JSON, failed mask save');
+    console.log('PASS countdown: CRUD, full-HD layout, 80 icons, ordering, hidden cold start, DST-safe local days, JSON, failed mask save, cross-tab mask and masked restore');
   } finally { await ctx?.close();await fs.rm(profile,{recursive:true,force:true}); }
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});
