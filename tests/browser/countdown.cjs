@@ -45,6 +45,14 @@ async function main(){
       await p.locator('#new-countdown').click();
       await p.getByLabel('予定名',{exact:true}).fill(fixture[i]);
       await p.getByLabel('日付',{exact:true}).fill('2028-03-0'+(i+1));
+      if(i===0) {
+        await p.getByLabel('予定名',{exact:true}).evaluate(el=>{
+          el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',isComposing:true,bubbles:true}));
+          el.form.requestSubmit();
+        });
+        assert.equal(await p.locator('dialog[open]').count(),1);
+        await p.clock.fastForward(1);
+      }
       await p.locator('.plan-form summary').click();
       await p.locator('.plan-form .icon-choice').first().waitFor();
       assert.equal(await p.locator('.plan-form .icon-choice').count(),80);
@@ -117,6 +125,14 @@ async function main(){
     ctx=await start();p=await page(true);
     assert.deepEqual(await titles(p),[]);assert.deepEqual(await p.evaluate(()=>window.exposures),[]);
     await p.locator('#privacy').click();await ready(p);
+    assert.ok((await titles(p)).includes(fixture[0]));
+    // Explicitly unhiding after a failed hide must clear the pending mask marker.
+    await p.evaluate(()=>{PaletteStore.write=async()=>{throw Error('テスト用保存拒否');};});
+    await p.locator('#privacy').click();await btn(p,'未保存・対処').waitFor();
+    await p.locator('#privacy').click();
+    assert.ok((await titles(p)).includes(fixture[0]));
+    await ctx.close();
+    ctx=await start();p=await page();
     assert.ok((await titles(p)).includes(fixture[0]));
     assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
     console.log('PASS countdown: CRUD, full-HD layout, 80 icons, ordering, hidden cold start, DST-safe local days, JSON, failed mask save');

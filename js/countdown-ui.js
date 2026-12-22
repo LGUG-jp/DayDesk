@@ -145,9 +145,14 @@ function countdownControls({getDoc,commit,button}) {
       const target=[...scope.querySelectorAll('[data-plan-id]')].find(b=>b.dataset.planId===focusId);
       (target || (fromList?body().querySelector('button'):all))?.focus();
     }
-    let ime=false, accepting=false;
+    let ime=false, accepting=false, imeTimer;
+    const guardEnter=()=>{accepting=true;clearTimeout(imeTimer);imeTimer=setTimeout(()=>{accepting=false;},0);};
+    name.oninput=date.oninput=()=>{err.textContent='';};
     name.addEventListener('compositionstart',()=>{ime=true;});
-    name.addEventListener('compositionend',()=>{ime=false;accepting=true;setTimeout(()=>{accepting=false;},0);});
+    name.addEventListener('compositionend',()=>{ime=false;guardEnter();});
+    name.addEventListener('keydown',e=>{
+      if(e.key==='Enter' && (ime || e.isComposing || e.keyCode===229)) guardEnter();
+    });
     form.onsubmit=e=>{
       e.preventDefault();
       if(ime || accepting || !current()) return;

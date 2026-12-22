@@ -390,6 +390,7 @@
   route($('#privacy'), 'onclick', () => {
     doc.settings.privateMode = !doc.settings.privateMode;
     if(doc.settings.privateMode) rememberMask();
+    else finishMask();
     mark();
     render();
   });
