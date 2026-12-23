@@ -1,5 +1,5 @@
 // Read-only notebook. No balance, activity names or award history are persisted here.
-function growthControls(read) {
+function growthControls(read, motion) {
   'use strict';
   const opener=$('#growth-open'), mini=$('#growth-mini'), pageSize=20;
   const fmt=new Intl.NumberFormat('ja-JP');
@@ -10,6 +10,7 @@ function growthControls(read) {
   let page=0, sheet, fields, last, lastDay, shownPage;
   const isOpen=()=>!!sheet?.open;
   function meter(bar,s){
+    bar.classList.toggle('growth-max',s.max);
     bar.max=s.span; bar.value=s.earned;
     const label=s.max?'MAX':fmt.format(s.earned)+' / '+xp(s.span);
     bar.setAttribute('aria-valuetext',label);
@@ -37,6 +38,8 @@ function growthControls(read) {
     fields.list.replaceChildren();
     for(const row of rows){
       const li=element('li',''), date=element('time',row.day); date.dateTime=row.day;
+      li.dataset.reward=['gold','legend'].includes(row.reason) ? row.reason :
+        row.xp>=30?'large':row.xp>=20?'medium':row.xp>=10?'small':'base';
       li.append(date,element('span',reasons[row.reason] || '活動'),element('strong','+'+xp(row.xp)));fields.list.append(li);
     }
     fields.empty.hidden=rows.length!==0;
@@ -44,7 +47,25 @@ function growthControls(read) {
     fields.prev.disabled=page===0; fields.next.disabled=end<=pageSize;
     shownPage=page;
   }
-  function sync(visible){
+  const bar=mini.querySelector('progress');
+  const track=element('div','','growth-track');
+  bar.before(track);track.append(bar);
+  const stop=()=>track.querySelector('.growth-gain')?.remove();
+  function gain(s){
+    stop();
+    if(!s.earned)return;
+    const fill=element('i','','growth-gain');
+    fill.setAttribute('aria-hidden','true');
+    fill.style.width=(100*s.earned/s.span)+'%';
+    const start=last.level===s.level?last.earned/s.earned:0;
+    fill.style.setProperty('--start',String(start));
+    fill.style.setProperty('--offset',(100*start)+'%');
+    fill.onanimationend=fill.onanimationcancel=event=>{if(event.animationName==='growth-fill')fill.remove();};
+    track.append(fill);
+  }
+  function sync(visible,local=false){
+    const wasVisible=!mini.hidden;
+    if(!visible || !motion())stop();
     opener.hidden=mini.hidden=!visible;
     if(!visible){
       if(isOpen()){sheet.close();$('#guide').focus();}
@@ -52,7 +73,11 @@ function growthControls(read) {
     }
     const s=read(),today=PaletteData.day(new Date());
     if(s!==last || !last){mini.querySelector('b').textContent='Lv.'+s.level;
-      mini.querySelector('span').textContent=meter(mini.querySelector('progress'),s);}
+      mini.querySelector('span').textContent=meter(bar,s);
+      stop();
+      if(local && wasVisible && last && !last.max && s.totalXP>last.totalXP &&
+          motion() && !matchMedia('(prefers-reduced-motion: reduce)').matches)gain(s);
+    }
     if(isOpen() && (s!==last || lastDay!==today || shownPage!==page)){
       fields.level.textContent='Lv.'+s.level;fields.stage.textContent=s.stage;
       fields.caption.textContent=meter(fields.bar,s);fields.total.textContent=xp(s.totalXP);
@@ -88,6 +113,14 @@ function growthControls(read) {
       page+=delta;sync(true);if(b.disabled)(delta>0?fields.prev:fields.next).focus();
     };return b;}
     const prev=step('前へ',-1),next=step('次へ',1); count.setAttribute('aria-live','polite');nav.append(prev,count,next);
+    history.addEventListener('toggle',()=>{
+      if(!history.open || !motion() || matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+      // Only the rows present on opening shine, not later pages or refreshes.
+      for(const row of list.querySelectorAll('[data-reward="gold"],[data-reward="legend"]')){
+        row.classList.add('growth-shine');
+        row.onanimationend=row.onanimationcancel=()=>row.classList.remove('growth-shine');
+      }
+    });
     history.append(element('summary','経験値の獲得履歴'),empty,list,nav);
     panel.append(hero,stats,element('p','毎日の利用や仕事の完了が、ぴよちくの経験値になります。'),history,rulesList());
     sheet=view;view.append(heading,panel);document.body.append(view);view.showModal();

@@ -119,9 +119,9 @@ const readCommittedGrowth = (() => {
     try { channel?.postMessage('changed'); } catch { /* Notifications are optional; IndexedDB has committed. */ }
   }
   dialog.addEventListener('close', refreshPeer);
-  const journal = growthControls(() => readCommittedGrowth());
+  const journal = growthControls(() => readCommittedGrowth(), () => doc.settings.animations !== false);
   let publishedTail, committedVisible = true;
-  const syncJournal = () => journal.sync(personal() && ready && committedVisible);
+  const syncJournal = (local = false) => journal.sync(personal() && ready && committedVisible, local);
   const notice = $('#storage');
   const note = $('textarea');
   // textarea exposes LF even when a restored JSON note contains CRLF or bare CR.
@@ -198,7 +198,7 @@ const readCommittedGrowth = (() => {
           publish(nextFeedback, tail !== publishedTail || visible !== committedVisible);
           publishedTail = tail;
           committedVisible = visible;
-          syncJournal();
+          syncJournal(true);
           if(n===revision) finishMask();
         } catch (e) {
           feedback.clear();
