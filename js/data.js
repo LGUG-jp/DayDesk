@@ -43,6 +43,7 @@ const PaletteData = (() => {
       op,
       at: iso(now),
       ...(op === 'complete' ? {localTime: now.toTimeString().slice(0,5)} : {}),
+      ...(op === 'complete' && t?.kind === 'task' ? {weight: t.weight} : {}),
       day: day(now),
       name: t?.name ?? null,
       occurrence,
@@ -55,6 +56,13 @@ const PaletteData = (() => {
     event(d, 'visit', null, now);
     return true;
   }
+  // Reserved event seam for #21; no quote text, editor or inferred legacy awards.
+  function quoteChange(d, op, now = new Date()) {
+    check(op === 'quote-add' || op === 'quote-delete');
+    event(d, op, null, now);
+  }
+  const occurrenceDay = e => typeof e.occurrence === 'string' && e.occurrence.endsWith('T00:00:00.000Z')
+    ? e.occurrence.slice(0, 10) : e.day;
   function nextOrder(d) {
     const next = d.items.reduce((m, i) => Math.max(m, i.order), -1) + 1;
     if (Number.isSafeInteger(next)) return next;
@@ -130,16 +138,18 @@ const PaletteData = (() => {
         check(e.op === 'complete' && typeof e.localTime === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(e.localTime));
       if (e.celebration !== undefined)
         check(e.op === 'complete' && obj(e.celebration));
+      if (e.weight !== undefined)
+        check(e.op === 'complete' && items.get(e.target)?.kind === 'task' &&
+          (e.weight === null || index(e.weight, 3)));
       seen.add(e.id);
-      if (e.op === 'visit') {
+      if (e.op === 'visit' || e.op === 'quote-add' || e.op === 'quote-delete') {
         check(
           e.target === null &&
             e.name === null &&
             e.undoOf === null &&
-            e.occurrence === null &&
-            !days.has(e.day),
+            e.occurrence === null,
         );
-        days.add(e.day);
+        if (e.op === 'visit') { check(!days.has(e.day)); days.add(e.day); }
         continue;
       }
       const t = items.get(e.target);
@@ -159,9 +169,7 @@ const PaletteData = (() => {
           }
           // Legacy routines used some non-midnight occurrence keys. Match the
           // migration/undo rule in routine-model.js: their local day identifies the occurrence.
-          const origin = t.kind === 'routine'
-            ? (typeof e.occurrence === 'string' && e.occurrence.endsWith('T00:00:00.000Z') ? e.occurrence.slice(0,10) : e.day)
-            : '';
+          const origin = t.kind === 'routine' ? occurrenceDay(e) : '';
           const drawKey = t.id + ':' + origin;
           const first = !drawn.has(drawKey);
           drawn.add(drawKey); // legacy and subsequently undone completions also consume the draw
@@ -339,6 +347,6 @@ const PaletteData = (() => {
     }
     return d;
   }
-  return { empty, day, date, stamp, create, action, visit, parse, replay, completed, uid, rewardPose };
+  return { empty, day, date, stamp, create, action, visit, parse, replay, completed, uid, rewardPose, quoteChange, occurrenceDay };
 })();
 if (typeof module !== 'undefined') module.exports = PaletteData;

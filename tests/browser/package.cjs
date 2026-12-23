@@ -155,6 +155,7 @@ async function scenario(p,kind){
   assert.equal(await p.getByRole('checkbox',{name:'架空のタスク 12を完了',exact:true}).count(),1);
   assert.equal((await decode(p,'#plans img'))[0].src,iconSrc);
   await p.locator('#history').click();assert.equal(await p.locator('.history-row').count(),12);await close(p);
+  assert.equal(await p.evaluate(()=>readCommittedGrowth().totalXP),745); // two visits, capped registrations, saved task weights, routine, gold→legend
   const data=await backup(p);
   console.log('PASS',kind,': 5 features, stored 12 completions, 80 event + 8 weight icons, holiday adjustment, favicon/logo, 6 motion assets and held pose/reload');
   return data;
@@ -197,6 +198,7 @@ async function main(){
     await restore(web,fileData);await count(web,12);await pose(web,'legend');
     assert.equal(await web.locator('textarea').inputValue(),'架空の付箋 file:\n2行目');
     assert.deepEqual(await backup(web),fileData);
+    assert.deepEqual(await web.evaluate(()=>readCommittedGrowth()),await file.evaluate(()=>readCommittedGrowth()));
     await web.reload();await ready(web);await pose(web,'legend');await count(web,12);
     assert.deepEqual({errors,failed,external,badStatus},{errors:[],failed:[],external:[],badStatus:[]});
     console.log('PASS',browser.version(),'independent ZIP extraction, JSON file→HTTP restore/reload, zero external requests / 404 / failed resources / unhandled errors');

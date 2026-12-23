@@ -224,7 +224,8 @@ async function exercise(){
   const legacy = await page.evaluate(({synthetic,day})=>{
     const t=new Date(day+'T10:00:00+09:00'),d=PaletteData.empty();
     const task=PaletteData.create(d,'task',synthetic+' 旧タスク',t);
-    PaletteData.action(d,task.id,'complete',t);delete d.events.at(-1).localTime;
+    task.weight=3;PaletteData.action(d,task.id,'complete',t);
+    delete d.events.at(-1).localTime;delete d.events.at(-1).weight;
     const r=PaletteData.create(d,'routine',synthetic+' 旧ルーチン',t);
     r.frequency='weekly';r.weekdays=[2,5];
     const plan=PaletteData.create(d,'countdown',synthetic+' 旧予定',t);
@@ -233,6 +234,9 @@ async function exercise(){
   },{synthetic,day});
   await launch('legacy',file,day,true);await restore(legacy);await assertMasked();
   const migrated=await exportData();
+  const legacyXP=await page.evaluate(()=>readCommittedGrowth());
+  assert.equal(legacyXP.totalXP,25); // recorded registrations 2+5+3, legacy completion 10 (not 30), local visit 5
+  await restore(migrated);assert.deepEqual(await page.evaluate(()=>readCommittedGrowth()),legacyXP);
   assert.equal(migrated.note,legacy.note);assert.equal(await page.locator('textarea').inputValue(),'旧形式\nメモ');
   assert.equal(migrated.items.find(i=>i.kind==='routine').starts,day);
   assert.equal(migrated.items.find(i=>i.kind==='countdown').iconId,null);

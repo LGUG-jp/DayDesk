@@ -1,8 +1,9 @@
 // 既存の表示見本は揮発のまま隔離。保存対象は domain の値のみで、DOM を保存しない。
-(() => {
+const readCommittedGrowth = (() => {
   'use strict';
   const D = PaletteData,
-    S = PaletteStore;
+    S = PaletteStore,
+    growth = PaletteGrowth.committed();
   const personal = () => $('#mode').value === 'personal';
   let doc = D.empty(),
     db,
@@ -94,6 +95,7 @@
       const next=D.parse(record.json);
       next.settings.privateMode ||= doc.settings.privateMode || !!readMask();
       doc=next; rev=record.revision;
+      growth.accept(record.json, next.events.at(-1), true);
       feedback.load(doc); published=feedback.checkpoint(); updateDay();
       if(personal()) {
         const refocus=restoreListFocus();
@@ -183,7 +185,9 @@
       while (saved !== revision && !failure && !composingNote) {
         const n = revision, nextFeedback = feedback.checkpoint();
         try {
-          rev = await S.write(db, rev, JSON.stringify(doc));
+          const json = JSON.stringify(doc), tail = doc.events.at(-1);
+          rev = await S.write(db, rev, json);
+          growth.accept(json, tail);
           saved = n;
           feedback.settled(nextFeedback);
           publish(nextFeedback);
@@ -315,7 +319,9 @@
         D.visit(target, now);
         PaletteTasks.resume(target, now);
         PaletteRoutines.sync(target, now);
-        rev = await S.write(db, rev, JSON.stringify(target));
+        const json = JSON.stringify(target);
+        rev = await S.write(db, rev, json);
+        growth.accept(json, target.events.at(-1), true);
         doc = target;
         feedback.load(doc); publish(feedback.checkpoint());
         const hiddenDuringWrite=!doc.settings.privateMode && beforeWrite!==peerMaskEpoch;
@@ -574,6 +580,7 @@
         rev = record.revision;
         try {
           doc = D.parse(record.json);
+          growth.accept(record.json, doc.events.at(-1), true);
         } catch (e) {
           corrupt = true;
           throw e;
@@ -636,4 +643,5 @@
   });
   setInterval(rollover, 60000);
   init();
+  return growth.read; // Stage 2/3: read-only; never exposes an uncommitted draw or completion.
 })();

@@ -57,6 +57,7 @@ async function main() {
   }
   async function setRoll(n=normalRoll){await p.evaluate(n=>{window.qaRoll=n;},n);}
   const draws=()=>p.evaluate(()=>window.qaRollCount);
+  const growth=()=>p.evaluate(()=>readCommittedGrowth());
   async function at(now){await p.clock.setFixedTime(new Date(now));await p.evaluate(()=>window.dispatchEvent(new Event('pageshow')));}
   async function add(name,keyboard=true) {
     const input=p.getByLabel('タスク名',{exact:true});
@@ -204,8 +205,10 @@ async function main() {
     assert.equal((await sceneEvents()).filter(x=>x.id==='gold').length,goldStarts);
     await complete('架空タスク 13',legendRoll);await count(14);await finish('legend');
     await complete('架空タスク 14',goldRoll);await count(15);await ready();await pose('legend');
-    const original=await backup();
+    const original=await backup(), originalGrowth=await growth();
+    assert.equal(originalGrowth.totalXP,770); // visit 5 + capped registrations 20 + 14 tasks 140 + routine 5 + rares 600
     await p.reload();await ready();await count(15);await staticPose('legend');assert.equal(await draws(),0);
+    assert.deepEqual(await growth(),originalGrowth);
     await observeScenes();
     // New day: reset held rare; precedence at the 3rd completion; reload during a
     // freshly committed long scene must restore the static pose, not start it.
@@ -233,14 +236,16 @@ async function main() {
     await at('2026-12-25T12:00:00+09:00');await ready();await count(0);await staticPose('normal');
     await add('架空の保存失敗');await observeScenes();
     await p.evaluate(()=>{window.qaWrite=PaletteStore.write;PaletteStore.write=async()=>{throw new DOMException('full','QuotaExceededError');};});
-    const beforeFail=await draws();
+    const beforeFail=await draws(), beforeFailedXP=await growth();
     await complete('架空の保存失敗',legendRoll);
     await p.getByText('未保存・対処',{exact:true}).waitFor();
     await staticPose('normal');assert.equal(await draws(),beforeFail+1);
+    assert.deepEqual(await growth(),beforeFailedXP,'failed save may not publish XP or peak level');
     assert.equal((await sceneEvents()).filter(x=>x.id!==null).length,0);
     await p.evaluate(()=>{PaletteStore.write=window.qaWrite;});
     await p.locator('#storage').click();await button('保存を再試行').click();await ready();await close();await count(1);
     assert.equal(await draws(),beforeFail+1);
+    assert.equal((await growth()).totalXP,beforeFailedXP.totalXP+510,'retry commits one completion and the original legendary draw');
     await p.reload();await ready();await count(1);await staticPose('legend');assert.equal(await draws(),0);
     // Isolate display sample changes, then verify model and render restored.
     await p.locator('#mode').selectOption({label:'見本：標準（保存なし）'});
@@ -279,6 +284,7 @@ async function main() {
     await p.getByLabel('復元するJSON').setInputFiles({name:'qa.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(original))});
     await button('全件を置き換える').click();await p.getByText('復元しました。',{exact:true}).waitFor();await close();await ready();await count(15);await staticPose('legend');
     await p.reload();await ready();await count(15);await staticPose('legend');assert.equal(await draws(),0);
+    assert.deepEqual(await growth(),originalGrowth);
     await ctx.close();ctx=await launch();
     await ctx.route(/^https?:\/\//,route=>route.abort());
     p=await openPage(url,'2026-12-26T12:00:00+09:00');
