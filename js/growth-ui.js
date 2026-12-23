@@ -9,6 +9,9 @@ function growthControls(read, motion) {
     'quote-add':'今日の一言の追加','quote-delete':'今日の一言の削除',gold:'黄金ぴよちくの初出現',legend:'伝説ぴよちくの初出現'};
   let page=0, sheet, fields, last, lastDay, shownPage;
   const isOpen=()=>!!sheet?.open;
+  const moving=()=>motion() && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function stopIntro(view=sheet){view?.querySelector('.growth-hero')?.classList.remove('growth-arriving');view?.querySelector('.growth-intro-fill')?.remove();}
+  matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',()=>{if(!moving())stopIntro();});
   function meter(bar,s){
     bar.classList.toggle('growth-max',s.max);
     bar.max=s.span; bar.value=s.earned;
@@ -65,7 +68,7 @@ function growthControls(read, motion) {
   }
   function sync(visible,local=false){
     const wasVisible=!mini.hidden;
-    if(!visible || !motion())stop();
+    if(!visible || !moving()){stop();stopIntro();}
     opener.hidden=mini.hidden=!visible;
     if(!visible){
       if(isOpen()){sheet.close();$('#guide').focus();}
@@ -81,6 +84,8 @@ function growthControls(read, motion) {
     if(isOpen() && (s!==last || lastDay!==today || shownPage!==page)){
       fields.level.textContent='Lv.'+s.level;fields.stage.textContent=s.stage;
       fields.caption.textContent=meter(fields.bar,s);fields.total.textContent=xp(s.totalXP);
+      const introFill=fields.bar.parentElement.querySelector('.growth-intro-fill');
+      if(introFill)introFill.style.width=(100*fields.bar.value/fields.bar.max)+'%';
       fields.today.textContent=xp(s.dailyXP[today]??0);fields.remaining.textContent=s.max?'MAX':xp(s.remaining);
       historyRows(s);
     }
@@ -100,10 +105,11 @@ function growthControls(read, motion) {
     heading.append(title,dismiss);
     const panel=element('article','','growth-journal');
     const hero=element('div','','growth-hero'), book=document.createElement('img');
-    book.src='assets/growth/piyochiku-book.webp';book.alt='手帳を開くぴよちく';book.width=112;book.height=112;
+    book.src=PaletteGrowthAssets.book;book.alt='手帳を開くぴよちく';book.width=112;book.height=112;
     const intro=element('div',''), level=element('b',''), stage=element('span',''), bar=document.createElement('progress');
     bar.setAttribute('aria-label','次のレベルへの進捗');
-    const caption=element('span','','growth-caption');intro.append(level,stage,bar,caption);hero.append(book,intro);
+    const caption=element('span','','growth-caption'), journalTrack=element('div','','growth-journal-track');
+    journalTrack.append(bar);intro.append(level,stage,journalTrack,caption);hero.append(book,intro);
     const stats=element('dl','','growth-stats');
     function stat(label){const group=element('div',''),v=element('dd','');group.append(element('dt',label),v);stats.append(group);return v;}
     const total=stat('累計経験値'),today=stat('今日の獲得'),remaining=stat('次のレベルまで');
@@ -126,6 +132,160 @@ function growthControls(read, motion) {
     sheet=view;view.append(heading,panel);document.body.append(view);view.showModal();
     fields={level,stage,bar,caption,total,today,remaining,list,empty,count,prev,next};
     sync(true);
+    // A fresh sheet owns one CSS animation. Values and accessibility remain
+    // committed and visible immediately; updates never recreate its hero.
+    if(moving()){
+      const fill=element('i','','growth-intro-fill');fill.setAttribute('aria-hidden','true');
+      fill.style.width=(100*bar.value/bar.max)+'%';journalTrack.append(fill);
+      hero.classList.add('growth-arriving');
+      fill.addEventListener('animationend',()=>stopIntro(view),{once:true});
+    }
   };
   return {sync};
+}
+
+// Non-modal, independent from the completion portrait and from storage / welcome.
+// The caller supplies only notices earned by successful local commits.
+function levelNoticeControls({enabled,motion,blocking=()=>false,onShown=()=>{},resolveHint=effect=>effect.hint}) {
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const moving=()=>motion()&&!reduced.matches;
+  const slots=Object.create(null);
+  const sceneFor={normal:'star',five:'milestone5',ten:'trophy',fifty:'crown',hundred:'divine'};
+  const labels={normal:'LEVEL UP！',five:'お祝いの節目',ten:'10レベルの節目',fifty:'Lv.50 記念',hundred:'Lv.100 達成！'};
+  const priorities={normal:0,five:1,ten:2,fifty:3,hundred:4};
+  const announce=element('div','','level-announce');announce.setAttribute('role','status');announce.setAttribute('aria-live','polite');announce.setAttribute('aria-atomic','true');document.body.append(announce);
+  let pending, active, timer, expiry, idleUntil=0, composing=false, dragging=false, previousFocus, editing;
+  const typing=e=>Boolean(e?.target?.matches?.('textarea,input:not([type=button]):not([type=checkbox]):not([type=radio]):not([type=submit]),[contenteditable=true]'));
+  const activelyEditing=()=> {
+    const focus=document.activeElement;
+    return focus?.matches('#add input')&&Boolean(focus.value)||focus===editing&&typing({target:focus})&&(!focus.matches('#add input')||Boolean(focus.value));
+  };
+  const busy=()=>blocking()||document.hidden||document.querySelector('dialog[open]')||composing||dragging||activelyEditing()||performance.now()<idleUntil;
+  const schedule=()=>{clearTimeout(timer);timer=setTimeout(sync,200);};
+  function remove(){
+    clearTimeout(expiry);
+    if(active){
+      active.dispose?.();active.pointerOwner?.dispose?.();
+      if(document.activeElement===active.node.querySelector('.level-dismiss')&&previousFocus?.isConnected)previousFocus.focus({preventScroll:true});
+      active.node.remove();active=null;announce.textContent='';
+    }
+  }
+  function clear(){pending=null;clearTimeout(timer);remove();announce.textContent='';}
+  function clearHints(){
+    if(pending)pending.hint=null;
+    if(active?.effect.hint){
+      active.pointerOwner?.dispose?.();active.pointerOwner=null;
+      active.node.querySelector('.level-hint')?.remove();delete active.node.dataset.hint;active.effect.hint=null;announce.textContent='';
+      arm();
+    }
+  }
+  function arm(){
+    clearTimeout(expiry);
+    if(active&&!active.node.hidden&&!active.node.matches(':hover,:focus-within'))
+      expiry=setTimeout(remove,active.effect.hint?26000:active.popup?12000:6500);
+  }
+  function illustration(area,key,animate,owner,repeats=2,onCycleEnd){
+    const asset=PaletteGrowthAssets.scenes[key];
+    if(!asset){area.textContent='✦';return;}
+    const image=new Image();image.alt='';image.draggable=false;
+    let still=false,fallback=false;
+    function staticImage(){
+      if(still)return;
+      still=true;clearTimeout(owner.sceneTimer);
+      image.onload=null;image.src=asset.still;
+    }
+    image.onerror=()=>{
+      if(!still){staticImage();return;}
+      if(!fallback){fallback=true;image.src=ICONS.mascot.src;return;}
+      image.remove();area.textContent='✦';
+    };
+    if(animate){
+      owner.sceneTimer=setTimeout(staticImage,3000);
+      image.onload=()=>{clearTimeout(owner.sceneTimer);image.onload=null;owner.sceneTimer=setTimeout(onCycleEnd||staticImage,Math.min(asset.cycle*repeats,6000));};
+      slots[key]=1-(slots[key]??1);
+      image.src=asset.motion.startsWith('data:')?asset.motion:asset.motion+'?play='+slots[key];
+    }else staticImage();
+    area.append(image);
+    owner.stopMotion=staticImage;
+    owner.dispose=()=>{clearTimeout(owner.sceneTimer);image.onload=image.onerror=null;image.removeAttribute('src');};
+  }
+  function display(effect){
+    effect={...effect,hint:effect.to<=15?resolveHint(effect):null};
+    const popup=effect.to<=15||effect.kind!=='normal';
+    const node=element('aside','','level-notice');node.dataset.kind=effect.kind;node.dataset.presentation=popup?'popup':'compact';node.dataset.level=String(effect.to);
+    if(effect.hint)node.dataset.hint=effect.hint.id;
+    const content=element('div','','level-copy');
+    content.append(element('strong',labels[effect.kind]||labels.normal,'level-kicker'),element('b','Lv.'+effect.from+' → Lv.'+effect.to,'level-range'));
+    if(popup)content.append(element('p',effect.milestone&&effect.milestone!==effect.to?'Lv.'+effect.milestone+' の節目を越えました！':'レベルが上がりました！','level-message'));
+    let pointer;
+    if(popup&&effect.hint){
+      const hint=element('div','','level-hint');
+      pointer=element('span','','level-pointer');pointer.setAttribute('aria-hidden','true');
+      const copy=element('div','');copy.append(element('b','ワンポイント案内'),element('p',effect.hint.text));
+      if(effect.hint.xp)copy.append(element('small',effect.hint.xp));
+      hint.append(pointer,copy);content.append(hint);
+    }
+    const art=element('span','','level-art');art.setAttribute('aria-hidden','true');
+    const close=element('button','×','level-dismiss');close.type='button';close.setAttribute('aria-label','レベルアップのお知らせを閉じる');close.onclick=remove;
+    node.append(art,content,close);
+    const owner={node,effect,popup,sceneTimer:null,stopMotion:()=>{}};
+    active=owner;
+    previousFocus=document.activeElement;
+    node.classList.toggle('level-moving',moving());
+    node.addEventListener('mouseenter',()=>clearTimeout(expiry));node.addEventListener('mouseleave',arm);
+    node.addEventListener('focusin',()=>clearTimeout(expiry));node.addEventListener('focusout',()=>queueMicrotask(arm));
+    document.body.append(node);
+    announce.textContent=content.innerText;
+    if(effect.kind==='five'&&moving()){
+      // A single sequence reuses both #12 celebrations in this independent slot.
+      illustration(art,'milestone5',true,owner,1,()=>{
+        if(active!==owner||!moving()||owner.node.hidden){owner.stopMotion();return;}
+        owner.dispose();art.replaceChildren();illustration(art,'confetti',true,owner,1);
+      });
+    }else illustration(art,sceneFor[effect.kind],moving(),owner);
+    if(pointer){owner.pointerOwner={sceneTimer:null,stopMotion:()=>{}};illustration(pointer,'pointer',moving(),owner.pointerOwner,1);}
+    if(effect.hint)onShown(effect.hint.id);
+    arm();
+  }
+  function sync(){
+    clearTimeout(timer);
+    if(!enabled()){clear();return;}
+    const blocked=busy();
+    if(active){
+      if(!moving()){active.node.classList.remove('level-moving');active.stopMotion();active.pointerOwner?.stopMotion();}
+      // A shown notice never covers an edit, storage warning or welcome dialog.
+      const hide=Boolean(blocked);
+      if(active.node.hidden!==hide){
+        active.node.hidden=hide;
+        if(hide){clearTimeout(expiry);active.node.classList.remove('level-moving');active.stopMotion();active.pointerOwner?.stopMotion();}
+        else arm();
+      }
+    }
+    if(pending&&!blocked){const effect=pending;pending=null;remove();display(effect);}
+    if(pending||active?.node.hidden)schedule();
+  }
+  function enqueue(effect){
+    if(!effect||!enabled())return;
+    if(pending){
+      const chosen=priorities[pending.kind]>priorities[effect.kind]?pending:effect;
+      pending={...effect,from:pending.from,kind:chosen.kind,milestone:chosen.milestone,hint:effect.to<=15?(effect.hint||pending.hint):undefined};
+    }else pending=effect;
+    sync();
+  }
+  document.addEventListener('compositionstart',()=>{composing=true;if(active)sync();},true);
+  document.addEventListener('compositionend',()=>{composing=false;idleUntil=performance.now()+500;sync();},true);
+  document.addEventListener('input',e=>{if(typing(e)){editing=e.target;idleUntil=performance.now()+900;if(pending||active)sync();}},true);
+  document.addEventListener('focusout',e=>{if(editing===e.target)editing=null;if(typing(e))composing=false;if(active||pending)queueMicrotask(sync);},true);
+  window.addEventListener('blur',()=>{composing=false;dragging=false;if(active||pending)sync();});
+  document.addEventListener('dragstart',()=>{dragging=true;if(active)sync();},true);
+  for(const event of ['dragend','drop'])document.addEventListener(event,()=>{dragging=false;queueMicrotask(sync);},true);
+  document.addEventListener('click',()=>{if(active||pending)queueMicrotask(sync);},true);
+  document.addEventListener('close',()=>queueMicrotask(sync),true);
+  new MutationObserver(records=>{
+    if(!(active||pending))return;
+    if(records.some(r=>r.target.matches?.('dialog')||[...r.addedNodes,...r.removedNodes].some(n=>n.matches?.('dialog'))))sync();
+  }).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open']});
+  document.addEventListener('visibilitychange',sync);
+  reduced.addEventListener('change',sync);
+  return {enqueue,clear,clearHints,sync};
 }

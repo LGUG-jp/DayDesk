@@ -11,9 +11,10 @@
     "test:browser": "node tests/browser/storage.cjs && node tests/browser/tasks.cjs && node tests/browser/routines.cjs && node tests/browser/note.cjs && node tests/browser/countdown.cjs && node tests/browser/history.cjs && node tests/browser/all-data.cjs && node tests/browser/save-exit.cjs && node tests/browser/completion.cjs && node tests/browser/completion-peer.cjs && node tests/browser/welcome.cjs",
     "package": "node scripts/package.cjs",
     "test:package": "node --test tests/package.cjs",
-    "posttest:browser": "npm run test:browser:growth",
+    "posttest:browser": "npm run test:browser:growth && npm run test:browser:levels",
     "test:browser:growth": "node tests/browser/growth.cjs",
-    "test:package:browser": "node tests/browser/package.cjs"
+    "test:package:browser": "node tests/browser/package.cjs",
+    "test:browser:levels": "node tests/browser/level-up.cjs"
   },
   "devDependencies": {
     "fflate": "0.8.2",
