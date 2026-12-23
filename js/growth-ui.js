@@ -32,7 +32,7 @@ function growthControls(read, motion) {
     entry('重さ未設定・旧形式のタスク完了',xp(r.taskWithoutWeight));
     entry('ルーチン完了（対象回ごと）',xp(r.routine));
     entry('黄金 ／ 伝説の初出現（各1回／日）',[r.rare.gold,r.rare.legend].join(' ／ ')+' XP');
-    entry('今日の一言の追加・削除（今後対応）',xp(r.quote)+'（合計 '+xp(r.quoteLimit)+'／日）');
+    entry('今日の一言の追加・削除',xp(r.quote)+'（合計 '+xp(r.quoteLimit)+'／日）');
     section.append(dl,element('p','登録は上限までの差額を獲得します。完了には日次上限がありません。完了を取り消すとその完了分だけが外れ、再完了で再び計上されます。編集・並び替えでは増えません。'));
     return section;
   }

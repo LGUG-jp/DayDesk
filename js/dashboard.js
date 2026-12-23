@@ -13,31 +13,11 @@ const deadlines = [['today','本日まで'],['near','明日まで'],['soon','あ
 let plans, historyItems, hiddenItems, waitingItems;
 let privateMode = false;
 
-const dailyMessages = [
-  'ひとつ終えたら、ひと息つこう。',
-  '小さな一歩も、今日の一歩。',
-  '迷ったら、気になる一つから。',
-  '背伸びをひとつ、肩の力をふっと。',
-  '明日の自分に、ひとことメモを。',
-  '今日は何を楽しみにしよう？',
-  'ゆっくり進む日もあっていい。',
-  '机の上に、ひとつ分の余白を。',
-  '思いついたら、まず書いておこう。',
-  '今日できたことを数えてみよう。'
-];
-
-function messageFor(date) {
-  // 現地の年月日を通し番号にして、日付の途中で変わらないようにする。
-  const day = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000;
-  return dailyMessages[day % dailyMessages.length];
-}
-
 function tick() {
   const now = new Date();
   $('#date').textContent = now.toLocaleDateString('ja-JP',{month:'long',day:'numeric',weekday:'short'});
   $('#clock').textContent = now.toTimeString().slice(0,5);
-  const message = messageFor(now);
-  if ($('#message').textContent !== message) $('#message').textContent = message;
+  tick.quoteSync?.(now);
   clearTimeout(tick.timer);
   tick.timer = setTimeout(tick,60000 - now.getSeconds()*1000 - now.getMilliseconds());
 }

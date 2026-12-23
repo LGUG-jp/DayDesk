@@ -32,6 +32,61 @@ const PaletteData = (() => {
     note: '',
     settings: { theme: 'standard', privateMode: false },
   });
+  // Existing #3 seed phrases. Their IDs remain stable independently of text.
+  const quoteLimit = 120;
+  const quoteSeeds = Object.freeze([
+    'ひとつ終えたら、ひと息つこう。',
+    '小さな一歩も、今日の一歩。',
+    '迷ったら、気になる一つから。',
+    '背伸びをひとつ、肩の力をふっと。',
+    '明日の自分に、ひとことメモを。',
+    '今日は何を楽しみにしよう？',
+    'ゆっくり進む日もあっていい。',
+    '机の上に、ひとつ分の余白を。',
+    '思いついたら、まず書いておこう。',
+    '今日できたことを数えてみよう。',
+  ]);
+  const quoteText = text => typeof text === 'string' ? text.trim().normalize('NFC') : '';
+  const validQuote = text => !!text && Array.from(text).length <= quoteLimit;
+  function defaultQuotes(d) {
+    // Importing pre-#21 data must still work even if an arbitrary existing ID
+    // happens to use the new namespace. Derive a deterministic unused seed ID.
+    const occupied = new Set([...d.items.map(t=>t.id), ...d.events.map(e=>e.id)]);
+    return quoteSeeds.map((text,i)=>{
+      const base='quote-default-'+String(i+1).padStart(2,'0');
+      let key=base, suffix=1;
+      while(occupied.has(key)) key=base+'-'+suffix++;
+      occupied.add(key);
+      return {id:key,text};
+    });
+  }
+  function quotes(d) { return d.quotes === undefined ? defaultQuotes(d) : d.quotes; }
+  function quoteFor(d, now = new Date()) {
+    const candidates=quotes(d);
+    if(!candidates.length) return null;
+    // Use the civil date, not elapsed local milliseconds; DST and time-zone
+    // offset changes must not change the quote during the same local day.
+    const civil=Date.parse(day(now))/86400000;
+    if(!Number.isFinite(civil)) return null;
+    return candidates[((civil%candidates.length)+candidates.length)%candidates.length];
+  }
+  function quoteAdd(d, text, now = new Date()) {
+    const clean=quoteText(text), list=quotes(d);
+    if(!validQuote(clean) || list.some(q=>quoteText(q.text)===clean)) return null;
+    const entry={id:uid(),text:clean};
+    // Materialize the seed list only on a real change. A missing list always
+    // denotes legacy defaults; a persisted [] intentionally hides the quote.
+    event(d,'quote-add',{id:entry.id},now);
+    d.quotes=[...list,entry];
+    return entry;
+  }
+  function quoteDelete(d, key, now = new Date()) {
+    const list=quotes(d);
+    if(!list.some(q=>q.id===key)) return false;
+    event(d,'quote-delete',{id:key},now);
+    d.quotes=list.filter(q=>q.id!==key); // no tombstone text; event retains only ID
+    return true;
+  }
   const uid = () =>
     Array.from(crypto.getRandomValues(new Uint32Array(4)), (v) =>
       v.toString(16).padStart(8, '0'),
@@ -55,11 +110,6 @@ const PaletteData = (() => {
       return false;
     event(d, 'visit', null, now);
     return true;
-  }
-  // Reserved event seam for #21; no quote text, editor or inferred legacy awards.
-  function quoteChange(d, op, now = new Date()) {
-    check(op === 'quote-add' || op === 'quote-delete');
-    event(d, op, null, now);
   }
   const occurrenceDay = e => typeof e.occurrence === 'string' && e.occurrence.endsWith('T00:00:00.000Z')
     ? e.occurrence.slice(0, 10) : e.day;
@@ -119,6 +169,11 @@ const PaletteData = (() => {
       days = new Set(),
       drawn = new Set(),
       celebrationDays = new Map();
+    // Quote history is independent of task state. New targeted events must
+    // correspond to a seed or prior add, and cannot revive a deleted ID.
+    const defaults = new Map(defaultQuotes(d).map(q=>[q.id,q.text]));
+    const quoteActive = new Set(defaults.keys());
+    const quoteSeen = new Set(quoteActive);
     let lastCelebration = null;
     function rewards(day) {
       if (!celebrationDays.has(day))
@@ -142,7 +197,22 @@ const PaletteData = (() => {
         check(e.op === 'complete' && items.get(e.target)?.kind === 'task' &&
           (e.weight === null || index(e.weight, 3)));
       seen.add(e.id);
-      if (e.op === 'visit' || e.op === 'quote-add' || e.op === 'quote-delete') {
+      if (e.op === 'quote-add' || e.op === 'quote-delete') {
+        check(e.name===null && e.occurrence===null && e.undoOf===null &&
+          Object.keys(e).every(key=>['id','target','op','at','day','name','occurrence','undoOf'].includes(key)));
+        // Stage1 exposed a legacy target-less seam. Preserve its historical
+        // XP, but do not infer a customization or invent a phrase from it.
+        if(e.target===null) continue;
+        check(d.quotes!==undefined && id(e.target) && !items.has(e.target) && !seen.has(e.target));
+        if(e.op==='quote-add') {
+          check(!quoteSeen.has(e.target));
+          quoteSeen.add(e.target);quoteActive.add(e.target);
+        } else {
+          check(quoteActive.delete(e.target));
+        }
+        continue;
+      }
+      if (e.op === 'visit') {
         check(
           e.target === null &&
             e.name === null &&
@@ -223,6 +293,21 @@ const PaletteData = (() => {
       );
     }
     check(states.size === items.size);
+    // Later event IDs cannot collide with quote IDs used only in the history.
+    check([...quoteSeen].every(key=>!seen.has(key) && !items.has(key)));
+    if(d.quotes!==undefined) {
+      check(Array.isArray(d.quotes) && d.quotes.length===quoteActive.size);
+      const expected=[...quoteActive], texts=new Set();
+      for(let i=0;i<d.quotes.length;i++) {
+        const q=d.quotes[i];
+        check(obj(q) && q.id===expected[i] && typeof q.text==='string' &&
+          validQuote(q.text) && q.text===quoteText(q.text) && !texts.has(q.text));
+        texts.add(q.text);
+        // A seed must keep its canonical text; customization is add/delete,
+        // never an in-place change that would bypass XP events.
+        if(defaults.has(q.id)) check(q.text===defaults.get(q.id));
+      }
+    }
     return { states, active, celebrationDays, lastCelebration };
   }
   function completed(d) {
@@ -353,6 +438,6 @@ const PaletteData = (() => {
     }
     return d;
   }
-  return { empty, day, date, stamp, create, action, visit, parse, replay, completed, uid, rewardPose, quoteChange, occurrenceDay };
+  return { empty, day, date, stamp, create, action, visit, parse, replay, completed, uid, rewardPose, quotes, quoteFor, quoteText, quoteLimit, quoteAdd, quoteDelete, occurrenceDay };
 })();
 if (typeof module !== 'undefined') module.exports = PaletteData;

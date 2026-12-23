@@ -41,11 +41,13 @@ test('saved order, partial shared registration cap, quote cap and independent lo
   assert(D.visit(d,first));assert(!D.visit(d,first));
   entry(d,'task');entry(d,'countdown');entry(d,'task');entry(d,'routine');entry(d,'countdown');entry(d,'countdown'); // 18
   entry(d,'routine',new Date(first.getTime()-1000)); entry(d,'task'); // +2 then 0 even if clock moved backwards
-  for(const op of ['quote-add','quote-delete','quote-delete']) D.quoteChange(d,op,first);
+  const quote=D.quoteAdd(d,'架空の一言',first);
+  assert(quote);assert(D.quoteDelete(d,quote.id,first));
+  assert(D.quoteDelete(d,D.quotes(d)[0].id,first)); // cap exhausted; still a real operation
   const s=snapshot(d);
   assert.deepEqual(s.awards.map(x=>x.xp),[5,2,3,2,5,3,3,2,2,2]);
   assert.equal(s.dailyXP[a],29);
-  D.visit(d,second);entry(d,'routine',second);D.quoteChange(d,'quote-delete',second);
+  D.visit(d,second);entry(d,'routine',second);assert(D.quoteDelete(d,D.quotes(d)[0].id,second));
   D.visit(d,later); // no inactivity debt
   const after=snapshot(d);
   assert.deepEqual(after.dailyXP,{[a]:29,[b]:12,[D.day(later)]:5});
@@ -53,7 +55,7 @@ test('saved order, partial shared registration cap, quote cap and independent lo
   const zeroDay = new Date(2029, 0, 2, 12);
   D.action(d, d.items[0].id, 'hide', zeroDay);
   assert.equal(Object.hasOwn(snapshot(d).dailyXP, D.day(zeroDay)), false);
-  assert.throws(()=>D.quoteChange(d,'edit'));
+  assert.equal(D.quoteAdd(d,'  ',second),null);
   d.events.at(-1).op='quote-add'; d.events.at(-1).target=d.items[0].id;assert.throws(()=>snapshot(d));
 });
 test('task weight frozen at completion; old/missing and unweighted are 10, even after item edits', () => {
