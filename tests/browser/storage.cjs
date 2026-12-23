@@ -250,7 +250,9 @@ async function main() {
     await h.locator('#storage').click();
     const exported = await readBackup(h);
     await closeDialog(h);
-    assert.deepEqual(exported, data);
+    // The manually injected countdown registration is evidence for its first badge.
+    assert.equal(exported.badgeAwards['007'], data.events.at(-1).day);
+    assert.deepEqual(exported, {...data,badgeAwards:{...data.badgeAwards,'007':data.events.at(-1).day}});
     await load(p, exported);
     await closeDialog(p);
     assert.equal(await p.locator('output').innerText(), '0'); // cancel
@@ -547,9 +549,13 @@ async function main() {
     await stable(h);
     const h2 = await page(httpUrl);
     await stable(h2);
+    // Keep h2's original snapshot dirty during h's write. If the second tab
+    // is idle it may legitimately adopt peer changes and no conflict exists.
+    await h2.locator('textarea').dispatchEvent('compositionstart');
+    await h2.locator('textarea').fill('後');
     await h.locator('textarea').fill('先');
     await stable(h);
-    await h2.locator('textarea').fill('後');
+    await h2.locator('textarea').dispatchEvent('compositionend');
     await h2.getByText('未保存・対処', { exact: true }).waitFor();
     assert.equal(await h2.locator('textarea').inputValue(), '後');
     assert.deepEqual(errors, []);

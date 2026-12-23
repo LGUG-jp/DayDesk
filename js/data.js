@@ -99,6 +99,7 @@ const PaletteData = (() => {
       at: iso(now),
       ...(op === 'complete' ? {localTime: now.toTimeString().slice(0,5)} : {}),
       ...(op === 'complete' && t?.kind === 'task' ? {weight: t.weight} : {}),
+      ...(op === 'complete' && t?.kind === 'routine' ? {frequencyAtCompletion: t.frequency} : {}),
       day: day(now),
       name: t?.name ?? null,
       occurrence,
@@ -193,6 +194,9 @@ const PaletteData = (() => {
         check(e.op === 'complete' && typeof e.localTime === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(e.localTime));
       if (e.celebration !== undefined)
         check(e.op === 'complete' && obj(e.celebration));
+      if (e.frequencyAtCompletion !== undefined)
+        check(e.op === 'complete' && items.get(e.target)?.kind === 'routine' &&
+          ['daily','weekly','monthly','quarterly','semiannual','annual'].includes(e.frequencyAtCompletion));
       if (e.weight !== undefined)
         check(e.op === 'complete' && items.get(e.target)?.kind === 'task' &&
           (e.weight === null || index(e.weight, 3)));
@@ -435,6 +439,10 @@ const PaletteData = (() => {
     const {states} = replay(d);
     for (const t of d.items) {
       if (t.deletedAt !== undefined) check(stamp(t.deletedAt) && (['routine', 'countdown'].includes(t.kind) || (t.kind === 'task' && states.get(t.id) === 'hidden')));
+    }
+    if(d.badgeAwards !== undefined || d.badgeFacts !== undefined) {
+      const badges=typeof module==='undefined' ? PaletteBadges : require('./badge-model.js');
+      check(badges.validate(d));
     }
     return d;
   }
