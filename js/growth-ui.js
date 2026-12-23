@@ -9,9 +9,10 @@ function growthControls(read, motion) {
     'quote-add':'今日の一言の追加','quote-delete':'今日の一言の削除',gold:'黄金ぴよちくの初出現',legend:'伝説ぴよちくの初出現'};
   let page=0, sheet, fields, last, lastDay, shownPage;
   const isOpen=()=>!!sheet?.open;
-  const moving=()=>motion() && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const moving=()=>motion() && !reduced.matches;
   function stopIntro(view=sheet){view?.querySelector('.growth-hero')?.classList.remove('growth-arriving');view?.querySelector('.growth-intro-fill')?.remove();}
-  matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',()=>{if(!moving())stopIntro();});
+  reduced.addEventListener('change',()=>{if(!moving()){stop();stopIntro();}});
   function meter(bar,s){
     bar.classList.toggle('growth-max',s.max);
     bar.max=s.span; bar.value=s.earned;
@@ -79,7 +80,7 @@ function growthControls(read, motion) {
       mini.querySelector('span').textContent=meter(bar,s);
       stop();
       if(local && wasVisible && last && !last.max && s.totalXP>last.totalXP &&
-          motion() && !matchMedia('(prefers-reduced-motion: reduce)').matches)gain(s);
+          moving())gain(s);
     }
     if(isOpen() && (s!==last || lastDay!==today || shownPage!==page)){
       fields.level.textContent='Lv.'+s.level;fields.stage.textContent=s.stage;
@@ -120,7 +121,7 @@ function growthControls(read, motion) {
     };return b;}
     const prev=step('前へ',-1),next=step('次へ',1); count.setAttribute('aria-live','polite');nav.append(prev,count,next);
     history.addEventListener('toggle',()=>{
-      if(!history.open || !motion() || matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+      if(!history.open || !moving())return;
       // Only the rows present on opening shine, not later pages or refreshes.
       for(const row of list.querySelectorAll('[data-reward="gold"],[data-reward="legend"]')){
         row.classList.add('growth-shine');
@@ -155,15 +156,18 @@ function levelNoticeControls({enabled,motion,blocking=()=>false,onShown=()=>{},r
   const priorities={normal:0,five:1,ten:2,fifty:3,hundred:4};
   const announce=element('div','','level-announce');announce.setAttribute('role','status');announce.setAttribute('aria-live','polite');announce.setAttribute('aria-atomic','true');document.body.append(announce);
   let pending, active, timer, expiry, idleUntil=0, composing=false, dragging=false, previousFocus, editing;
+  let pointerPosition=null, pointerFrame=null, pointerOver=false;
   const typing=e=>Boolean(e?.target?.matches?.('textarea,input:not([type=button]):not([type=checkbox]):not([type=radio]):not([type=submit]),[contenteditable=true]'));
   const activelyEditing=()=> {
     const focus=document.activeElement;
     return focus?.matches('#add input')&&Boolean(focus.value)||focus===editing&&typing({target:focus})&&(!focus.matches('#add input')||Boolean(focus.value));
   };
   const busy=()=>blocking()||document.hidden||document.querySelector('dialog[open]')||composing||dragging||activelyEditing()||performance.now()<idleUntil;
-  const schedule=()=>{clearTimeout(timer);timer=setTimeout(sync,200);};
+  const schedule=()=>{clearTimeout(timer);if(!document.hidden)timer=setTimeout(sync,200);};
   function remove(){
     clearTimeout(expiry);
+    if(pointerFrame!==null){cancelAnimationFrame(pointerFrame);pointerFrame=null;}
+    pointerOver=false;
     if(active){
       active.dispose?.();active.pointerOwner?.dispose?.();
       if(document.activeElement===active.node.querySelector('.level-dismiss')&&previousFocus?.isConnected)previousFocus.focus({preventScroll:true});
@@ -179,12 +183,36 @@ function levelNoticeControls({enabled,motion,blocking=()=>false,onShown=()=>{},r
       arm();
     }
   }
-  function arm(){
-    clearTimeout(expiry);
-    if(active&&!active.node.hidden&&!active.node.matches(':hover,:focus-within'))
-      expiry=setTimeout(remove,active.effect.hint?26000:active.popup?12000:6500);
+  // The notification body must remain pointer-transparent to dashboard controls.
+  // Track physical coordinates instead of relying on :hover hit testing. One
+  // frame at most is measured after pointer movement or a viewport change; a
+  // stationary pointer is also checked when the notice opens or expires.
+  function overPointer(){
+    if(!active||active.node.hidden||!pointerPosition)return false;
+    const r=active.node.getBoundingClientRect(),{x,y}=pointerPosition;
+    return x>=r.left&&x<r.right&&y>=r.top&&y<r.bottom;
   }
-  function illustration(area,key,animate,owner,repeats=2,onCycleEnd){
+  function arm(over=overPointer()){
+    clearTimeout(expiry);pointerOver=over;
+    if(!active||active.node.hidden||pointerOver||active.node.matches(':focus-within'))return;
+    expiry=setTimeout(()=>{
+      if(overPointer()||active?.node.matches(':focus-within'))arm();else remove();
+    },active.effect.hint?26000:active.popup?12000:6500);
+  }
+  function schedulePointerCheck(){
+    if(pointerFrame!==null||!active||active.node.hidden||document.hidden)return;
+    pointerFrame=requestAnimationFrame(()=>{
+      pointerFrame=null;
+      const over=overPointer();
+      if(over!==pointerOver)arm(over);
+    });
+  }
+  function trackPointer(event){
+    if(event.pointerType==='touch')return;
+    pointerPosition={x:event.clientX,y:event.clientY};schedulePointerCheck();
+  }
+  function leavePointer(){pointerPosition=null;if(pointerOver)arm(false);}
+  function illustration(area,key,animate,owner,repeats=1,onCycleEnd){
     const asset=PaletteGrowthAssets.scenes[key];
     if(!asset){area.textContent='✦';return;}
     const image=new Image();image.alt='';image.draggable=false;
@@ -201,7 +229,7 @@ function levelNoticeControls({enabled,motion,blocking=()=>false,onShown=()=>{},r
     };
     if(animate){
       owner.sceneTimer=setTimeout(staticImage,3000);
-      image.onload=()=>{clearTimeout(owner.sceneTimer);image.onload=null;owner.sceneTimer=setTimeout(onCycleEnd||staticImage,Math.min(asset.cycle*repeats,6000));};
+      image.onload=()=>{clearTimeout(owner.sceneTimer);image.onload=null;owner.sceneTimer=setTimeout(onCycleEnd||staticImage,asset.cycle*repeats);};
       slots[key]=1-(slots[key]??1);
       image.src=asset.motion.startsWith('data:')?asset.motion:asset.motion+'?play='+slots[key];
     }else staticImage();
@@ -232,7 +260,7 @@ function levelNoticeControls({enabled,motion,blocking=()=>false,onShown=()=>{},r
     active=owner;
     previousFocus=document.activeElement;
     node.classList.toggle('level-moving',moving());
-    node.addEventListener('mouseenter',()=>clearTimeout(expiry));node.addEventListener('mouseleave',arm);
+    node.addEventListener('animationend',schedulePointerCheck);
     node.addEventListener('focusin',()=>clearTimeout(expiry));node.addEventListener('focusout',()=>queueMicrotask(arm));
     document.body.append(node);
     announce.textContent=content.innerText;
@@ -242,7 +270,7 @@ function levelNoticeControls({enabled,motion,blocking=()=>false,onShown=()=>{},r
         if(active!==owner||!moving()||owner.node.hidden){owner.stopMotion();return;}
         owner.dispose();art.replaceChildren();illustration(art,'confetti',true,owner,1);
       });
-    }else illustration(art,sceneFor[effect.kind],moving(),owner);
+    }else illustration(art,sceneFor[effect.kind],moving(),owner,effect.kind==='normal'?2:1);
     if(pointer){owner.pointerOwner={sceneTimer:null,stopMotion:()=>{}};illustration(pointer,'pointer',moving(),owner.pointerOwner,1);}
     if(effect.hint)onShown(effect.hint.id);
     arm();
@@ -262,7 +290,7 @@ function levelNoticeControls({enabled,motion,blocking=()=>false,onShown=()=>{},r
       }
     }
     if(pending&&!blocked){const effect=pending;pending=null;remove();display(effect);}
-    if(pending||active?.node.hidden)schedule();
+    if(!document.hidden&&(pending||active?.node.hidden))schedule();
   }
   function enqueue(effect){
     if(!effect||!enabled())return;
@@ -276,7 +304,7 @@ function levelNoticeControls({enabled,motion,blocking=()=>false,onShown=()=>{},r
   document.addEventListener('compositionend',()=>{composing=false;idleUntil=performance.now()+500;sync();},true);
   document.addEventListener('input',e=>{if(typing(e)){editing=e.target;idleUntil=performance.now()+900;if(pending||active)sync();}},true);
   document.addEventListener('focusout',e=>{if(editing===e.target)editing=null;if(typing(e))composing=false;if(active||pending)queueMicrotask(sync);},true);
-  window.addEventListener('blur',()=>{composing=false;dragging=false;if(active||pending)sync();});
+  window.addEventListener('blur',()=>{composing=false;dragging=false;leavePointer();if(active||pending)sync();});
   document.addEventListener('dragstart',()=>{dragging=true;if(active)sync();},true);
   for(const event of ['dragend','drop'])document.addEventListener(event,()=>{dragging=false;queueMicrotask(sync);},true);
   document.addEventListener('click',()=>{if(active||pending)queueMicrotask(sync);},true);
@@ -285,7 +313,18 @@ function levelNoticeControls({enabled,motion,blocking=()=>false,onShown=()=>{},r
     if(!(active||pending))return;
     if(records.some(r=>r.target.matches?.('dialog')||[...r.addedNodes,...r.removedNodes].some(n=>n.matches?.('dialog'))))sync();
   }).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open']});
-  document.addEventListener('visibilitychange',sync);
+  for(const event of ['pointerover','pointermove','pointerdown','pointerup'])
+    document.addEventListener(event,trackPointer,{capture:true,passive:true});
+  document.addEventListener('pointerout',event=>{if(event.pointerType!=='touch'&&!event.relatedTarget)leavePointer();},{capture:true,passive:true});
+  window.addEventListener('resize',schedulePointerCheck,{passive:true});
+  document.addEventListener('scroll',schedulePointerCheck,{capture:true,passive:true});
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden){
+      pointerPosition=null;pointerOver=false;
+      if(pointerFrame!==null){cancelAnimationFrame(pointerFrame);pointerFrame=null;}
+    }
+    sync();
+  });
   reduced.addEventListener('change',sync);
   return {enqueue,clear,clearHints,sync};
 }

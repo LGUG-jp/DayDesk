@@ -51,6 +51,16 @@ async function serve(req,res){
     pg.on('request',r=>{const u=r.url();requests.push(u);if(/^https?:/.test(u)&&!u.startsWith('http://127.0.0.1:'))external.push(u);});
     await pg.addInitScript(()=>{window.qaRoll=.5;Math.random=()=>window.qaRoll;});
     await pg.clock.setFixedTime(today);await pg.goto(url);await ready(pg);
+    await pg.evaluate(()=>{
+      const schedule=window.setTimeout;
+      window.qaDelays=[];
+      window.setTimeout=(fn,ms,...args)=>{
+        window.qaDelays.push(ms);
+        // Shorten only the hint-removal wait for the hover regression. Other
+        // application callbacks retain real timing, and requested delays are logged.
+        return schedule(fn,window.qaShortExpiry&&ms===26000?1000:ms,...args);
+      };
+    });
     if(skipWelcome&&await pg.locator('#welcome-start').isVisible())await pg.locator('#welcome-start').click();
     return pg;
   }
@@ -103,7 +113,23 @@ async function serve(req,res){
       [15,null,'five','popup'],[16,'16-normal','normal','compact'],[20,null,'ten','popup'],
       [50,'50-crown','fifty','popup'],[100,'100-divine','hundred','popup']]){
       if(n<100)assert(!requests.some(u=>/growth.*divine\.webp(?:$|[?#])/.test(u)),'rare divine requested only on demand');
-      await restore(fixture(n));await level(n-1);await complete();await show(n,shotName,kind,presentation);
+      await restore(fixture(n));await level(n-1);
+      await p.evaluate(()=>{window.qaDelays.length=0;});
+      await complete();await show(n,shotName,kind,presentation);
+      // The WebP motion-to-still switch uses whole cycles, not the old 6000ms
+      // truncation. Read the real animation load callback's requested delay.
+      if([10,50,100].includes(n)){
+        const scene={10:'trophy',50:'crown',100:'divine'}[n];
+        const duration=await p.evaluate(scene=>PaletteGrowthAssets.scenes[scene].cycle,scene);
+        const observed=await p.evaluate(()=>[...window.qaDelays]);
+        assert(observed.includes(duration),scene+' motion must run one complete '+duration+'ms cycle: '+observed.join(','));
+        assert(!await p.evaluate(()=>window.qaDelays.includes(6000)),'no mid-cycle cap');
+        await notice().locator('.level-art img').evaluate(e=>{if(e.src.includes('-still.'))throw Error('animation ended prematurely');});
+        // Only one whole cycle for the long assets; verify the actual state
+        // switches to a decoded still frame after that cycle.
+        await p.waitForFunction(()=>document.querySelector('.level-notice .level-art img')?.getAttribute('src')?.endsWith('-still.webp'),null,{timeout:duration+2500});
+        await notice().locator('.level-art img').evaluate(img=>img.decode());
+      }
       assert.equal(await notice().getAttribute('data-hint'),n<=15?'weight':null);
       if(n>=50)await notice().locator('img').evaluate(e=>e.decode());
       assert.deepEqual(await geometry(),bounds);await dismiss();
@@ -135,6 +161,24 @@ async function serve(req,res){
     await restore(fixture(2,{settings:{showGrowthHints:false}}));
     await setting('レベルアップ時のワンポイント案内を表示する',true);await complete();await show(2);
     assert.equal(await notice().getAttribute('data-hint'),'weight');await dismiss();
+    // The notification body is transparent to clicks but must still hold its
+    // expiry while the pointer is resting over the actual hint text.
+    await restore(fixture(2));await p.evaluate(()=>{window.qaShortExpiry=true;});
+    await complete();await show(2);
+    const hit=await notice().locator('.level-copy').evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      for(const fy of [.5,.25,.75])for(const fx of [.5,.25,.75]){
+        const x=r.left+r.width*fx,y=r.top+r.height*fy,target=document.elementFromPoint(x,y);
+        if(target&&!target.closest('.level-notice,button,input,textarea,a,select,label'))return {x,y};
+      }
+      throw Error('no click-through text location');
+    });
+    await p.mouse.move(hit.x,hit.y);await p.waitForTimeout(1300);
+    assert(await notice().isVisible(),'hover over notification text must hold its expiry');
+    await p.evaluate(()=>document.addEventListener('click',e=>{window.qaClickPassed=!e.target.closest('.level-notice');},{capture:true,once:true}));
+    await p.mouse.click(hit.x,hit.y);assert.equal(await p.evaluate(()=>window.qaClickPassed),true,'click reaches the underlying dashboard');
+    await p.mouse.move(40,40);await notice().waitFor({state:'detached',timeout:3500});
+    await p.evaluate(()=>{window.qaShortExpiry=false;});
     // Cancel/re-complete cannot repeat the same peak.
     await restore(fixture(2));await complete();await show(2);await dismiss();
     await p.locator('#history').click();await p.locator('.history-row').filter({hasText:name}).getByRole('button',{name:'取消'}).click();
@@ -175,6 +219,22 @@ async function serve(req,res){
     await grip.dispatchEvent('dragstart',{dataTransfer:await p.evaluateHandle(()=>new DataTransfer())});
     await p.evaluate(()=>window.qaRelease());await ready();await level(2);await quiet();
     await grip.dispatchEvent('dragend');await show(2);await dismiss();
+    // Simulate backgrounding during a local save without freezing Chromium's
+    // timers (a real background page may throttle them, masking the bug). No
+    // 200ms polling may run while hidden; a visibility event resumes the notice.
+    await restore(fixture(2));await delayNextWrite();
+    await p.getByRole('checkbox',{name:name+'を完了',exact:true}).click();await p.waitForFunction(()=>typeof window.qaRelease==='function');
+    await p.evaluate(()=>{
+      window.qaHidden=true;window.qaDelays.length=0;
+      Object.defineProperty(document,'hidden',{configurable:true,get:()=>window.qaHidden});
+      document.dispatchEvent(new Event('visibilitychange'));window.qaRelease();
+    });
+    await ready();await level(2);await quiet();
+    const before=await p.evaluate(()=>window.qaDelays.filter(x=>x===200).length);
+    await p.waitForTimeout(750);
+    assert.equal(await p.evaluate(()=>window.qaDelays.filter(x=>x===200).length),before,'no hidden-tab notice polling');
+    await p.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));});
+    await show(2);await dismiss();
     // Opening the journal starts exactly two short animations; no repeat on
     // list expansion/pager or on ordinary data refresh, and re-open starts both.
     await restore(fixture(10));
@@ -199,7 +259,23 @@ async function serve(req,res){
     await restore(fixture(100));await complete();await show(100);assert.match(await notice().locator('.level-art img').getAttribute('src'),/-still\.webp$/);await dismiss();
     await p.locator('#growth-open').click();await dialog().waitFor();assert.equal(await p.locator('.growth-hero progress').evaluate(e=>e.position),1);assert.equal(await p.locator('.growth-caption').innerText(),'MAX');await close();
     await p.emulateMedia({reducedMotion:'no-preference'});
-    await setting('達成演出を表示する',false);await p.locator('#growth-open').click();await dialog().waitFor();await p.waitForTimeout(650);assert.equal(await p.evaluate(()=>window.qaAnimation.length),6);await close();
+    // Reduce motion while the book and fill are still moving. The committed
+    // values stay visible immediately and the overlay must disappear.
+    await restore(fixture(10));
+    await p.locator('#growth-open').click();
+    await p.waitForFunction(()=>document.querySelector('.growth-intro-fill'));
+    const displayed=await p.locator('.growth-stats dd').first().innerText();
+    const progress=await p.locator('.growth-hero progress').evaluate(e=>e.position);
+    await p.emulateMedia({reducedMotion:'reduce'});
+    await p.locator('.growth-intro-fill').waitFor({state:'detached'});
+    assert.equal(await p.locator('.growth-hero progress').evaluate(e=>e.position),progress);
+    assert.equal(await p.locator('.growth-hero progress').evaluate(e=>getComputedStyle(e).opacity),'1');
+    assert.equal(await p.locator('.growth-stats dd').first().innerText(),displayed);
+    const countAfterSwitch=await p.evaluate(()=>window.qaAnimation.length);
+    await p.emulateMedia({reducedMotion:'no-preference'});await p.waitForTimeout(550);
+    assert.equal(await p.evaluate(()=>window.qaAnimation.length),countAfterSwitch,'re-enable does not replay entry');
+    await close();
+    await setting('達成演出を表示する',false);await p.locator('#growth-open').click();await dialog().waitFor();await p.waitForTimeout(650);assert.equal(await p.evaluate(()=>window.qaAnimation.length),countAfterSwitch);await close();
     // Verify actual unpacked path/http entry point and external requests.
     server=http.createServer((req,res)=>void serve(req,res));
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const url='http://127.0.0.1:'+server.address().port+prefix+'index.html';
