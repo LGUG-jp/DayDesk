@@ -16,6 +16,7 @@ const PaletteGrowth = (() => {
   ];
   const threshold = level => 5 * (level - 1) * (level + 2);
   function progress(xp) {
+    xp = Math.max(0, xp);
     let low = 1, high = rules.maxLevel;
     while (low < high) {
       const mid = Math.ceil((low + high) / 2);
@@ -86,7 +87,7 @@ const PaletteGrowth = (() => {
     return Object.freeze({
       rulesVersion: rules.version, totalXP, highestLevel: progress(peakXP).level,
       ...progress(totalXP),
-      dailyXP: Object.freeze(Object.fromEntries(Array.from(days, ([day, state]) => [day, state.xp]))),
+      dailyXP: Object.freeze(Object.fromEntries(Array.from(days).filter(([, state]) => state.xp > 0).map(([day, state]) => [day, state.xp]))),
       awards: Object.freeze(awards.filter(row => row.xp).map(Object.freeze)),
     });
   }

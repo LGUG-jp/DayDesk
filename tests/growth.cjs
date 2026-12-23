@@ -23,6 +23,7 @@ test('all 100 level thresholds, full last interval, growth names and accumulated
     assert.equal(G.progress(t+1).level,l);
     if (l<100) assert.equal(G.progress(t).remaining,10*(l+1));
   }
+  assert.deepEqual(G.progress(-10),G.progress(0));
   assert.deepEqual(G.progress(3165),{level:24,stage:'見習いひよこ',earned:175,span:250,remaining:75,max:false});
   assert.deepEqual(G.progress(50490),G.progress(99999));
   assert.deepEqual(G.progress(50490),{level:100,stage:'神ひよこ',earned:1000,span:1000,remaining:0,max:true});
@@ -49,6 +50,9 @@ test('saved order, partial shared registration cap, quote cap and independent lo
   const after=snapshot(d);
   assert.deepEqual(after.dailyXP,{[a]:29,[b]:12,[D.day(later)]:5});
   assert.equal(after.totalXP,46);
+  const zeroDay = new Date(2029, 0, 2, 12);
+  D.action(d, d.items[0].id, 'hide', zeroDay);
+  assert.equal(Object.hasOwn(snapshot(d).dailyXP, D.day(zeroDay)), false);
   assert.throws(()=>D.quoteChange(d,'edit'));
   d.events.at(-1).op='quote-add'; d.events.at(-1).target=d.items[0].id;assert.throws(()=>snapshot(d));
 });
