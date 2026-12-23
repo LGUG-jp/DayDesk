@@ -5,6 +5,9 @@ const readCommittedGrowth = (() => {
     S = PaletteStore,
     growth = PaletteGrowth.committed();
   const personal = () => $('#mode').value === 'personal';
+  // Keep unacknowledged quote changes outside the document (including exports).
+  // A normal store write publishes its candidate list and XP event together.
+  let pendingQuote = null;
   let doc = D.empty(),
     db,
     rev = null,
@@ -100,7 +103,7 @@ const readCommittedGrowth = (() => {
       // our pending local notice; they never enqueue another one.
       const replacesHistory = incomingReplacement || next.events.length < doc.events.length ||
         doc.events.some((event,i)=>event.id !== next.events[i]?.id);
-      if(replacesHistory) { levelNotices.clear(); shownHints.clear(); viewedHints.clear(); retryShownHints=false; }
+      if(replacesHistory) { levelNotices.clear(); shownHints.clear(); viewedHints.clear(); retryShownHints=false; quoteView.reset(); }
       doc=next; rev=record.revision;
       if(doc.settings.showGrowth === false) levelNotices.clear();
       else if(doc.settings.showGrowthHints === false) levelNotices.clearHints();
@@ -139,6 +142,22 @@ const readCommittedGrowth = (() => {
   }
   dialog.addEventListener('close', refreshPeer);
   const journal = growthControls(growth.read, () => doc.settings.animations !== false);
+  const quoteView = quoteControls({
+    read: () => doc, personal, ready: () => ready,
+    add: text => editQuote(draft => D.quoteAdd(draft,text)),
+    remove: id => editQuote(draft => D.quoteDelete(draft,id)),
+    back: () => { $('#guide').click(); $('#quote-settings')?.focus(); },
+  });
+  tick.quoteSync=quoteView.sync;
+  async function editQuote(apply) {
+    if(!ready || !personal() || !readable || failure || pendingQuote || storageOp || composingNote) return false;
+    const draft={...doc,events:doc.events.slice()};
+    if(!apply(draft)) return false;
+    const edit={quotes:draft.quotes,event:draft.events.at(-1),index:doc.events.length,committed:false};
+    pendingQuote=edit;
+    try { mark(); await flush(); return edit.committed; }
+    finally { if(pendingQuote===edit) pendingQuote=null; }
+  }
   let publishedTail, publishedVisible = true, publishedGrowthPrefs = '';
   const growthPrefs = settings => JSON.stringify([
     settings.showGrowthHints, settings.animations,
@@ -245,17 +264,26 @@ const readCommittedGrowth = (() => {
       while (saved !== revision && !failure && !composingNote) {
         const n = revision, nextFeedback = feedback.checkpoint();
         try {
-          const tail = doc.events.at(-1), visible = doc.settings.showGrowth !== false;
           // A panel visit is read-only; the next normal save commits its IDs.
           mergeShownHints();
           if(viewedHints.size) doc.settings.usedGrowthHints=[...new Set([...(doc.settings.usedGrowthHints||[]),...viewedHints])];
-          const newEvents = tail !== publishedTail ? doc.events.slice(publishedTail ? doc.events.indexOf(publishedTail) + 1 : 0) : [];
+          const edit=pendingQuote;
+          // Another save can already be in flight when the user clicks. Insert
+          // the event at its original position even if later actions were queued.
+          const snapshot=edit ? {...doc,quotes:edit.quotes,events:doc.events.slice()} : doc;
+          if(edit) snapshot.events.splice(edit.index,0,edit.event);
+          const tail=snapshot.events.at(-1), visible=snapshot.settings.showGrowth !== false;
+          const newEvents = tail !== publishedTail ? snapshot.events.slice(publishedTail ? snapshot.events.indexOf(publishedTail) + 1 : 0) : [];
           const eligible = ready && personal() && !storageOp && visible && PaletteLevel.isLocalAward(newEvents);
-          const projected = eligible ? PaletteGrowth.project(doc) : null;
-          const effect = eligible ? PaletteLevel.plan(growth.read(), projected, doc) : null;
-          const json = JSON.stringify(doc), prefs = growthPrefs(doc.settings);
+          const projected = eligible ? PaletteGrowth.project(snapshot) : null;
+          const effect = eligible ? PaletteLevel.plan(growth.read(), projected, snapshot) : null;
+          const json = JSON.stringify(snapshot), prefs = growthPrefs(doc.settings);
           const acknowledgedTips=doc.settings.introducedGrowthHints || [];
           rev = await S.write(db, rev, json);
+          if(edit) {
+            doc.events.splice(edit.index,0,edit.event);
+            doc.quotes=edit.quotes;edit.committed=true;pendingQuote=null;
+          }
           growth.accept(json, tail, false, projected);
           saved = n;
           // Only forget acknowledged IDs represented in this exact snapshot.
@@ -425,6 +453,7 @@ const readCommittedGrowth = (() => {
         shownHints.clear();retryShownHints=false;
         rememberEvidence();
         levelNotices.clear();
+        quoteView.reset();
         feedback.load(doc); publish(feedback.checkpoint(), true, true);
         const hiddenDuringWrite=!doc.settings.privateMode && beforeWrite!==peerMaskEpoch;
         if(hiddenDuringWrite) doc.settings.privateMode=true;
@@ -515,6 +544,7 @@ const readCommittedGrowth = (() => {
   }
   function render() {
     if (!personal()) return;
+    quoteView.sync();
     const now=new Date(), replay=D.replay(doc), {states}=replay,
       items=[...doc.items].sort(order), todayRows=PaletteHistory.project(doc,D.day(now),now,replay);
     hiddenItems = items
@@ -581,6 +611,7 @@ const readCommittedGrowth = (() => {
       routines.reset();clearTimeout(wakeTimer);
       countdowns.leave();
       reset();
+      quoteView.sync();
     }
   };
   route($('#hidden-list'), 'onclick', tasks.hidden);
@@ -675,7 +706,9 @@ const readCommittedGrowth = (() => {
     hintToggle.type='checkbox'; hintToggle.checked=doc.settings.showGrowthHints!==false;
     hintToggle.onchange=()=>{doc.settings.showGrowthHints=hintToggle.checked;if(!hintToggle.checked)levelNotices.clearHints();mark();};
     hintLabel.append(hintToggle,'レベルアップ時のワンポイント案内を表示する');
-    $('#contents').append(s,label,growthLabel,hintLabel,info);
+    const quoteButton=button('今日の一言を編集',quoteView.open);
+    quoteButton.id='quote-settings';
+    $('#contents').append(s,label,growthLabel,hintLabel,quoteButton,info);
   });
   route($('#history'), 'onclick', () => {viewedHints.add('history');history.open();});
   notice.onclick = manage;

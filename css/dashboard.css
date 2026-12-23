@@ -3,9 +3,9 @@
   --pad: clamp(12px,2vh,22px);
   --title: clamp(20px,2.9vh,28px);
 }
-body { height:100dvh; display:grid; grid-template-rows:auto minmax(0,1fr) }
+body { height:100dvh; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) }
 header, .line, form, .done { display:flex; align-items:center; gap:12px }
-header { border-bottom:2px solid #9ca85c; padding:4px 1.5%; font-weight:bold }
+header { border-bottom:2px solid #9ca85c; padding:4px 1.5%; font-weight:bold; min-width:0; max-width:100% }
 header .brand { height:clamp(46px, 6.5vh, 60px); width:auto }
 time { font-size:var(--title); font-variant-numeric:tabular-nums }
 #date { border-left:1px solid var(--olive); padding-left:20px; margin-left:8px }
@@ -198,4 +198,34 @@ dialog::backdrop { background:#26361c66 }
 @media (prefers-reduced-motion: no-preference) {
   .task-added { animation:task-added .35s ease-out; }
   @keyframes task-added { from { box-shadow:inset 3px 0 #4d8b66; } to { box-shadow:inset 0 0 transparent; } }
+}
+
+/* #21: Long quotes remain inside the flexible header track. */
+.daily[hidden] {display:none}
+.daily {flex:1 1 0;overflow:hidden}
+.daily b {min-width:0;white-space:nowrap;text-overflow:ellipsis}
+header > .brand,header > time,header > button,header > label {flex-shrink:0}
+.quote-view {white-space:normal;line-height:1.5;font-size:1rem}
+.quote-view p {margin:8px 0}
+.quote-form {display:grid;gap:5px;align-items:start}
+.quote-form label {font-weight:700}
+.quote-form textarea {width:100%;min-width:0;resize:vertical;overflow-wrap:anywhere}
+.quote-actions,.quote-heading {display:flex;justify-content:space-between;align-items:center;gap:10px}
+.quote-heading h3 {font-size:1rem;margin:8px 0}
+.quote-count,.quote-heading span {font-size:.85rem;color:#526428;font-variant-numeric:tabular-nums}
+.quote-view .quote-status,.quote-view .task-error {overflow-wrap:anywhere;margin:4px 0}
+.quote-view .quote-status:empty,.quote-view .task-error:empty {display:none}
+.quote-list {list-style:none;margin:0;padding:2px 4px;max-height:min(40dvh,24rem);overflow:auto}
+.quote-row {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px 10px;padding:8px 4px;border-bottom:1px solid var(--line)}
+.quote-text {white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.quote-current {grid-column:1/-1;justify-self:start;background:#edf1d3;border-radius:12px;color:#526428;padding:2px 9px;font-size:.75rem;font-weight:bold}
+.quote-confirm {grid-column:1/-1;background:#fff2da;border:1px solid #dfb86c;border-radius:10px;padding:8px;text-align:right}
+.quote-confirm p {text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}
+.quote-confirm button + button {margin-inline-start:8px}
+#quote-confirm {color:#9a3d10;border-color:#b77546}
+@media (max-width:1100px) {.daily {flex:1 1 100%}.daily b {white-space:nowrap}}
+/* At the narrow end of the desktop layout, the visible badge would consume
+   the entire quote track; retain its accessible label, not its width. */
+@media (min-width:1101px) and (max-width:1250px) {
+  .daily span {position:absolute;inline-size:1px;block-size:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 }

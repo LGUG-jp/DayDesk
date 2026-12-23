@@ -139,6 +139,7 @@
   "js/level-model.js",
   "js/list-reorder.js",
   "js/personal.js",
+  "js/quote-ui.js",
   "js/routine-calendar.js",
   "js/routine-model.js",
   "js/routine-ui.js",

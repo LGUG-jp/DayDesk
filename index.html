@@ -13,7 +13,7 @@
   <img class="brand" src="assets/taskpalette.png" alt="TaskPalette" width="180" height="60">
   <time id="date"></time><time id="clock"></time>
   <button type="button" id="growth-open" aria-haspopup="dialog" hidden>成長記録</button>
-  <div class="daily"><span>今日の一言</span><b id="message"></b></div>
+  <div class="daily" hidden><span>今日の一言</span><b id="message"></b></div>
   <label>表示 <select id="mode"><option>見本：標準（保存なし）</option><option>0件</option><option>100件</option><option>長文</option><option value="personal" selected>自分のデータ</option></select></label>
   <button id="storage" type="button">保存・復元</button>
   <button id="help" type="button" aria-label="使い方を見る" aria-haspopup="dialog" title="使い方を見る">？</button>
@@ -77,5 +77,6 @@
 <script src="js/welcome-model.js"></script>
 <script src="js/welcome-ui.js"></script>
 <script src="js/level-model.js"></script>
+<script src="js/quote-ui.js"></script>
 <script src="js/personal.js"></script>
 </html>
