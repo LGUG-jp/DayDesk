@@ -65,6 +65,20 @@ async function assets(p){
   assert(meta.imgs.every(([,w,h])=>w>0&&h>0));
   assert.equal(meta.holiday,1067);
   await decode(p,'img.brand');
+  // The ZIP is independent of the source tree. Exercise all 5 lazy growth
+  // motions and fallback poses, plus the two reused completion-material IDs.
+  const growth=await p.evaluate(async()=>{
+    const assets=PaletteGrowthAssets, all=Object.values(assets.scenes);
+    const urls=[assets.book,...all.flatMap(s=>[s.motion,s.still])];
+    return Promise.all(urls.map(async src=>{
+      const image=new Image(); image.src=src; await image.decode();
+      return [src,image.naturalWidth,image.naturalHeight];
+    }));
+  });
+  assert.equal(growth.length,15);
+  assert.equal(new Set(growth.map(g=>g[0])).size,15);
+  assert(growth.every(([,w,h])=>w>0&&h>0));
+  assert(growth.filter(([src])=>src.includes('assets/growth/')&&!src.includes('-book.')).every(([,w,h])=>w===320&&h===320));
 }
 async function add(p,name){
   const input=p.getByLabel('タスク名',{exact:true});
@@ -206,7 +220,15 @@ async function main(){
       p.on('requestfailed',r=>{const reason=r.failure()?.errorText;if(reason!=='net::ERR_ABORTED')failed.push([reason,r.url()]);});
       await p.clock.setFixedTime(new Date(initial));
       await p.addInitScript(()=>{window.qaDraw=0.5;Math.random=()=>window.qaDraw;});
-      await p.goto(address);
+      const earlyGrowth=[];
+      const recordGrowth=req=>{
+        const pathname=new URL(req.url()).pathname;
+        if (pathname.includes('/assets/growth/') && !pathname.endsWith('/piyochiku-book.webp')) earlyGrowth.push(pathname);
+      };
+      p.on('request',recordGrowth);
+      await p.goto(address);await ready(p);
+      p.off('request',recordGrowth);
+      assert.deepEqual(earlyGrowth,[],'Growth level animation and still assets must not preload at startup');
       return p;
     };
     const file=await launch(pathToFileURL(path.join(extracted,'index.html')).href,true);

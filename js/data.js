@@ -264,8 +264,13 @@ const PaletteData = (() => {
       ['standard', 'piyochiku'].includes(d.settings.theme) &&
         typeof d.settings.privateMode === 'boolean' &&
         (d.settings.animations === undefined || typeof d.settings.animations === 'boolean') &&
-        (d.settings.showGrowth === undefined || typeof d.settings.showGrowth === 'boolean'),
+        (d.settings.showGrowth === undefined || typeof d.settings.showGrowth === 'boolean') &&
+        (d.settings.showGrowthHints === undefined || typeof d.settings.showGrowthHints === 'boolean'),
     );
+    for (const key of ['introducedGrowthHints', 'usedGrowthHints']) {
+      const ids = d.settings[key];
+      if (ids !== undefined) check(Array.isArray(ids) && ids.every(id) && new Set(ids).size === ids.length);
+    }
     if (d.settings.routineOrder !== undefined) {
       const o=d.settings.routineOrder;
       check(obj(o)&&date(o.day)&&Array.isArray(o.ids)&&o.ids.every(id)&&new Set(o.ids).size===o.ids.length);

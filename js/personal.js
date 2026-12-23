@@ -45,7 +45,7 @@ const readCommittedGrowth = (() => {
     () => doc.settings.animations !== false, personal);
   // This is only a same-path *invalidation*. Re-read the actual generation
   // from IndexedDB, never accept document content from another tab's message.
-  let channel, peerChange = false, peerRead = false, draggingRow = false, published;
+  let channel, peerChange = false, peerReplacement = false, peerRead = false, draggingRow = false, published;
   // Rebuilding a list during a native drag detaches the drag source. Let the
   // gesture finish first; a local drop still uses the normal generation check.
   document.addEventListener('dragstart', e => {
@@ -76,7 +76,7 @@ const readCommittedGrowth = (() => {
   }
   try {
     channel = new BroadcastChannel('TaskPalette-completion:' + location.pathname.replace(/\/index\.html$/i,'/'));
-    channel.onmessage = () => { peerChange = true; refreshPeer(); };
+    channel.onmessage = e => { peerChange = true; peerReplacement ||= e.data==='restored'; refreshPeer(); };
   } catch { /* Reload still reads committed data if browser policy blocks the channel. */ }
   function canRefresh() {
     return ready && readable && !corrupt && !storageOp && !failure && !writing && !unsaved() &&
@@ -86,41 +86,96 @@ const readCommittedGrowth = (() => {
     if (!peerChange || peerRead || !canRefresh()) return;
     const previous=rev, version=revision;
     let retryOnNextWake=false;
-    peerRead=true; peerChange=false;
+    const incomingReplacement=peerReplacement;
+    peerRead=true; peerChange=false; peerReplacement=false;
     try {
       if (S.closed(db)) db = await S.open();
       const record = await S.read(db);
       if (!record || record.revision===rev) return;
-      if (!canRefresh() || previous!==rev || version!==revision) { peerChange=true; return; }
+      if (!canRefresh() || previous!==rev || version!==revision) { peerChange=true; peerReplacement ||= incomingReplacement; return; }
       const next=D.parse(record.json);
       next.settings.privateMode ||= doc.settings.privateMode || !!readMask();
+      // A restored/replaced history must not inherit an in-flight celebration
+      // earned by the old dataset. Ordinary append-only peer edits may keep
+      // our pending local notice; they never enqueue another one.
+      const replacesHistory = incomingReplacement || next.events.length < doc.events.length ||
+        doc.events.some((event,i)=>event.id !== next.events[i]?.id);
+      if(replacesHistory) { levelNotices.clear(); shownHints.clear(); viewedHints.clear(); retryShownHints=false; }
       doc=next; rev=record.revision;
+      if(doc.settings.showGrowth === false) levelNotices.clear();
+      else if(doc.settings.showGrowthHints === false) levelNotices.clearHints();
       growth.accept(record.json, publishedTail = next.events.at(-1), true);
       publishedVisible = next.settings.showGrowth !== false;
+      publishedGrowthPrefs = growthPrefs(next.settings);
+      rememberEvidence();
       feedback.load(doc); published=feedback.checkpoint(); updateDay();
+      // A tip-only CAS conflict can be safely merged into the newly read
+      // document. Retry once; actual business edits still use the normal error.
+      if(!replacesHistory && retryShownHints) {
+        retryShownHints=false;
+        if(mergeShownHints()) markHintMetadata();
+      }
       if(personal()) {
         const refocus=restoreListFocus();
         render();
         refocus?.();
       }
+      syncLevels();
     } catch {
       // Retain the notification, not the unverified document. Retry on the
       // next focus/timer/change; an unavailable store must not spin microtasks.
       peerChange=true;
+      peerReplacement ||= incomingReplacement;
       retryOnNextWake=true;
     } finally {
       peerRead=false;
       if(!retryOnNextWake && peerChange && canRefresh()) queueMicrotask(refreshPeer);
     }
   }
-  function publish(state, growthChanged = false) {
+  function publish(state, growthChanged = false, replaced = false) {
     if(state===published && !growthChanged) return;
     published=state;
-    try { channel?.postMessage('changed'); } catch { /* Notifications are optional; IndexedDB has committed. */ }
+    try { channel?.postMessage(replaced?'restored':'changed'); } catch { /* Notifications are optional; IndexedDB has committed. */ }
   }
   dialog.addEventListener('close', refreshPeer);
   const journal = growthControls(growth.read, () => doc.settings.animations !== false);
-  let publishedTail, publishedVisible = true;
+  let publishedTail, publishedVisible = true, publishedGrowthPrefs = '';
+  const growthPrefs = settings => JSON.stringify([
+    settings.showGrowthHints, settings.animations,
+    settings.introducedGrowthHints,
+  ]);
+  const levelNotices = levelNoticeControls({
+    enabled: () => personal() && ready && doc.settings.showGrowth !== false,
+    motion: () => doc.settings.animations !== false,
+    blocking: () => !!storageOp || !!failure || dialog.open || PaletteWelcome.isOpen(),
+    resolveHint: effect => effect.to<=15 ? PaletteLevel.nextHint({...doc,settings:{...doc.settings,
+      usedGrowthHints:[...new Set([...(doc.settings.usedGrowthHints||[]), ...viewedHints])],
+      introducedGrowthHints:[...new Set([...(doc.settings.introducedGrowthHints||[]), ...shownHints])]}}) : null,
+    onShown: id => {
+      shownHints.add(id);retriedShownHints=false;
+      if(mergeShownHints()) markHintMetadata();
+    },
+  });
+  // Opening a panel/exporting is read-only. Record the fact in this session,
+  // then include the IDs in the next normal save without advancing the store
+  // generation simply because someone inspected the data.
+  const viewedHints = new Set(), shownHints = new Set();
+  let metadataOnlyRevision = -1, retryShownHints=false, retriedShownHints=false;
+  function mergeShownHints() {
+    const before=doc.settings.introducedGrowthHints || [];
+    const next=[...new Set([...before,...shownHints])];
+    if(next.length===before.length) return false;
+    doc.settings.introducedGrowthHints=next;
+    return true;
+  }
+  function markHintMetadata() {
+    if(revision===saved) metadataOnlyRevision=revision+1;
+    mark();
+  }
+  function usedHint(id) { return PaletteLevel.rememberUsed(doc, id); }
+  function rememberEvidence() { for(const id of PaletteLevel.used(doc)) viewedHints.add(id); }
+  const syncLevels = () => levelNotices.sync();
+  dialog.addEventListener('close', syncLevels);
   const syncJournal = (local = false) => journal.sync(personal() && ready && doc.settings.showGrowth !== false, local);
   const notice = $('#storage');
   const note = $('textarea');
@@ -138,6 +193,7 @@ const readCommittedGrowth = (() => {
     else dialog.removeAttribute('closedby');
     if (!dialog.open) dialog.showModal();
     status();
+    syncLevels();
   }
   dialog.addEventListener('cancel', e => { if (storageOp) e.preventDefault(); });
   dialog.addEventListener('keydown', e => {
@@ -189,19 +245,47 @@ const readCommittedGrowth = (() => {
       while (saved !== revision && !failure && !composingNote) {
         const n = revision, nextFeedback = feedback.checkpoint();
         try {
-          const json = JSON.stringify(doc), tail = doc.events.at(-1);
-          const visible = doc.settings.showGrowth !== false;
+          const tail = doc.events.at(-1), visible = doc.settings.showGrowth !== false;
+          // A panel visit is read-only; the next normal save commits its IDs.
+          mergeShownHints();
+          if(viewedHints.size) doc.settings.usedGrowthHints=[...new Set([...(doc.settings.usedGrowthHints||[]),...viewedHints])];
+          const newEvents = tail !== publishedTail ? doc.events.slice(publishedTail ? doc.events.indexOf(publishedTail) + 1 : 0) : [];
+          const eligible = ready && personal() && !storageOp && visible && PaletteLevel.isLocalAward(newEvents);
+          const projected = eligible ? PaletteGrowth.project(doc) : null;
+          const effect = eligible ? PaletteLevel.plan(growth.read(), projected, doc) : null;
+          const json = JSON.stringify(doc), prefs = growthPrefs(doc.settings);
+          const acknowledgedTips=doc.settings.introducedGrowthHints || [];
           rev = await S.write(db, rev, json);
-          growth.accept(json, tail);
+          growth.accept(json, tail, false, projected);
           saved = n;
+          // Only forget acknowledged IDs represented in this exact snapshot.
+          if(shownHints.size) for(const id of acknowledgedTips) shownHints.delete(id);
           feedback.settled(nextFeedback);
-          publish(nextFeedback, tail !== publishedTail || visible !== publishedVisible);
+          publish(nextFeedback, tail !== publishedTail || visible !== publishedVisible || prefs !== publishedGrowthPrefs);
           publishedTail = tail;
           publishedVisible = visible;
+          publishedGrowthPrefs = prefs;
           syncJournal(true);
+          if(effect && doc.settings.showGrowth !== false && personal()) {
+            if(doc.settings.showGrowthHints === false) effect.hint = null;
+            try { levelNotices.enqueue(effect); } catch { levelNotices.clear(); }
+          }
           if(n===revision) finishMask();
         } catch (e) {
+          if(n===metadataOnlyRevision && n===revision && !composingNote && !storageOp) {
+            // No business data changed in this write. Preserve the shown ID
+            // in memory and quietly reconcile a newer peer generation instead
+            // of telling the user to abandon an unrelated unsaved document.
+            saved=n;
+            const conflict=e.message?.includes('別タブで更新されました');
+            if(conflict) {
+              retryShownHints=!retriedShownHints;
+              retriedShownHints=true;peerChange=true;
+            }
+            continue;
+          }
           feedback.clear();
+          levelNotices.clear();
           failure =
             '保存できません。入力はこの画面に残っています。JSONで退避できます。 ' +
             (e.name === 'QuotaExceededError'
@@ -212,6 +296,7 @@ const readCommittedGrowth = (() => {
     })().finally(() => {
       writing = null;
       status();
+      syncLevels();
       if (!failure && !composingNote && saved !== revision && !noteTimer) flush();
       else refreshPeer();
     });
@@ -249,7 +334,10 @@ const readCommittedGrowth = (() => {
       ),
     );
     box.append(
-      button('JSONを書き出す', () => download(JSON.stringify(doc, null, 2))),
+      button('JSONを書き出す', () => {
+        viewedHints.add('backup');
+        download(JSON.stringify(doc, null, 2));
+      }),
     );
     if (corrupt)
       box.append(
@@ -331,8 +419,13 @@ const readCommittedGrowth = (() => {
         rev = await S.write(db, rev, json);
         growth.accept(json, publishedTail = target.events.at(-1), true);
         publishedVisible = target.settings.showGrowth !== false;
+        publishedGrowthPrefs = growthPrefs(target.settings);
         doc = target;
-        feedback.load(doc); publish(feedback.checkpoint(), true);
+        viewedHints.clear();
+        shownHints.clear();retryShownHints=false;
+        rememberEvidence();
+        levelNotices.clear();
+        feedback.load(doc); publish(feedback.checkpoint(), true, true);
         const hiddenDuringWrite=!doc.settings.privateMode && beforeWrite!==peerMaskEpoch;
         if(hiddenDuringWrite) doc.settings.privateMode=true;
         if(doc.settings.privateMode && !wasMasked && !hiddenDuringWrite) rememberMask();
@@ -399,14 +492,14 @@ const readCommittedGrowth = (() => {
     el[prop] = (e) => (personal() ? fn(e) : mock?.call(el, e));
   }
   const order = (a, b) => a.order - b.order || a.id.localeCompare(b.id);
-  const tasks = taskControls({getDoc: () => doc, commit: () => { mark(); render(); }, button});
-  const countdowns=countdownControls({getDoc:()=>doc,commit:()=>{mark();render();},button});
-  const history=historyControls({getDoc:()=>doc,commit:()=>{feedback.undo(doc);PaletteRoutines.sync(doc);mark();render();},button});
+  const tasks = taskControls({getDoc: () => doc, commit: () => { rememberEvidence();mark();render(); }, button});
+  const countdowns=countdownControls({getDoc:()=>doc,commit:()=>{rememberEvidence();mark();render();},button});
+  const history=historyControls({getDoc:()=>doc,commit:()=>{rememberEvidence();feedback.undo(doc);PaletteRoutines.sync(doc);mark();render();},button});
   let routineWakeAt=Infinity, wakeTimer;
   const routines=routineControls({getDoc:()=>doc,commit:(row)=>{
     if(row) feedback.complete(doc,doc.events.at(-1),row);
     if(failure) feedback.clear();
-    PaletteRoutines.sync(doc);mark();render();
+    rememberEvidence();PaletteRoutines.sync(doc);mark();render();
   },button});
   function scheduleWake() {
     clearTimeout(wakeTimer);
@@ -474,6 +567,7 @@ const readCommittedGrowth = (() => {
   }
   $('#mode').onchange = () => {
     feedback.clear();
+    levelNotices.clear();
     if (personal()) render();
     else {
       if (composingNote) {
@@ -518,6 +612,7 @@ const readCommittedGrowth = (() => {
   function commitNote() {
     if (textareaValue(doc.note) !== note.value) {
       doc.note = note.value;
+      if(doc.note.trim()) viewedHints.add('memo');
       mark(true);
     }
   }
@@ -545,6 +640,7 @@ const readCommittedGrowth = (() => {
   $('#new-countdown').onclick=()=>{if(personal()) countdowns.edit();};
   route($('#all'),'onclick',countdowns.list);
   route($('#privacy'), 'onclick', () => {
+    usedHint('privacy');
     doc.settings.privateMode = !doc.settings.privateMode;
     if(doc.settings.privateMode) rememberMask();
     else finishMask();
@@ -553,6 +649,7 @@ const readCommittedGrowth = (() => {
   });
   route($('#guide'), 'onclick', () => {
     show('表示設定', ['重さの値は変えず、絵柄だけ切り替えます。']);
+    viewedHints.add('settings');
     const s = document.createElement('select');
     s.setAttribute('aria-label', '重さのテーマ');
     for (const n of ['スタンダード', 'ぴよちく'])
@@ -568,15 +665,19 @@ const readCommittedGrowth = (() => {
       : '祝日データが未確認です。祝日調整時は元の指定日で暫定表示します。');
     const label=element('label','','display-option'), motion=document.createElement('input');
     motion.type='checkbox'; motion.checked=doc.settings.animations!==false;
-    motion.onchange=()=>{doc.settings.animations=motion.checked;feedback.clear();mark();};
+    motion.onchange=()=>{doc.settings.animations=motion.checked;feedback.clear();syncLevels();mark();};
     label.append(motion,'達成演出を表示する');
     const growthLabel=element('label','','display-option'), toggle=document.createElement('input');
     toggle.type='checkbox'; toggle.checked=doc.settings.showGrowth!==false;
-    toggle.onchange=()=>{doc.settings.showGrowth=toggle.checked;syncJournal();mark();};
+    toggle.onchange=()=>{doc.settings.showGrowth=toggle.checked;syncJournal();syncLevels();mark();};
     growthLabel.append(toggle,'成長記録・レベルを表示する');
-    $('#contents').append(s,label,growthLabel,info);
+    const hintLabel=element('label','','display-option'), hintToggle=document.createElement('input');
+    hintToggle.type='checkbox'; hintToggle.checked=doc.settings.showGrowthHints!==false;
+    hintToggle.onchange=()=>{doc.settings.showGrowthHints=hintToggle.checked;if(!hintToggle.checked)levelNotices.clearHints();mark();};
+    hintLabel.append(hintToggle,'レベルアップ時のワンポイント案内を表示する');
+    $('#contents').append(s,label,growthLabel,hintLabel,info);
   });
-  route($('#history'), 'onclick', history.open);
+  route($('#history'), 'onclick', () => {viewedHints.add('history');history.open();});
   notice.onclick = manage;
   PaletteWelcome.init({
     helpButton: $('#help'),
@@ -585,6 +686,7 @@ const readCommittedGrowth = (() => {
     getAfterAutoCloseFocus: () => (personal() ? $('#add input') : null),
     onClose: refreshPeer,
   });
+  PaletteWelcome.onStateChange(syncLevels);
   window.addEventListener('beforeunload', (e) => {
     if (unsaved() || storageOp) {
       e.preventDefault();
@@ -604,6 +706,8 @@ const readCommittedGrowth = (() => {
           doc = D.parse(record.json);
           growth.accept(record.json, publishedTail = doc.events.at(-1), true);
           publishedVisible = doc.settings.showGrowth !== false;
+          publishedGrowthPrefs = growthPrefs(doc.settings);
+          rememberEvidence();
         } catch (e) {
           corrupt = true;
           throw e;
@@ -646,6 +750,7 @@ const readCommittedGrowth = (() => {
   function rollover() {
     if (!ready || storageOp) return;
     feedback.sync();
+    syncLevels();
     refreshPeer();
     if (readable && !failure) {
       const changed=updateDay();

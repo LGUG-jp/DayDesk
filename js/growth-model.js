@@ -96,11 +96,11 @@ const PaletteGrowth = (() => {
   function committed() {
     let last, raw, cached = project(D.empty());
     return {
-      accept(json, tail, replace = false) {
+      accept(json, tail, replace = false, computed = null) {
         if (!replace && last === tail) return;
         last = tail;
-        raw = json;
-        cached = null;
+        raw = computed ? null : json;
+        cached = computed;
       },
       read() {
         if (!cached) { cached = project(JSON.parse(raw)); raw = null; }

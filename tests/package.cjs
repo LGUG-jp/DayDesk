@@ -50,6 +50,7 @@ test('配布ZIPの公開、読み戻し、正常品を残さない失敗、ク�
   assert.equal(names.filter(x => x.startsWith('assets/icons/event-')).length, 80);
   assert.equal(names.filter(x => x.startsWith('assets/completion/')).length, 11);
   assert.equal(names.filter(x => x.startsWith('assets/welcome/')).length, 2);
+  assert.equal(names.filter(x => x.startsWith('assets/growth/')).length, 11);
 
   await t.test('旧生成物、未登録の資料・架空の利用者バックアップを取り込まない', async () => {
     await fs.writeFile(path.join(dest, 'obsolete.txt'), 'old staging residue');
@@ -77,12 +78,18 @@ test('配布ZIPの公開、読み戻し、正常品を残さない失敗、ク�
     await fs.unlink(pose);
     await assert.rejects(build(dir), /欠損/);
     await fs.writeFile(pose, bytes);
+    const divine=path.join(dir,'assets/growth/piyochiku-divine-still.webp');
+    const divineBytes=await fs.readFile(divine);
+    await fs.unlink(divine);
+    await assert.rejects(build(dir), /欠損/);
+    await fs.writeFile(divine,divineBytes);
     for (const [name, edit] of [
       ['index.html', s => s+'<link rel="icon" href="./missing.ico">'],
       [names.find(x=>x.endsWith('.css')), s => s+'\na{background:url(../assets/missing.png)}'],
       ['js/icons.js', s => s.replace('assets/icons/event-onsen.png', 'assets/icons/event-onsenX.png')],
       ['js/completion-ui.js', s => s.replace('piyochiku-normal.webp', 'piyochiku-missing.webp')],
-      ['js/welcome-model.js', s => s.replace('piyochiku-wave.webp', 'piyochiku-missing.webp')]
+      ['js/welcome-model.js', s => s.replace('piyochiku-wave.webp', 'piyochiku-missing.webp')],
+      ['js/growth-assets.js', s => s.replace('piyochiku-divine.webp', 'piyochiku-missing.webp')]
     ]) {
       const f = path.join(dir, name), original = await fs.readFile(f, 'utf8');
       const changed = edit(original);

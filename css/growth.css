@@ -59,3 +59,57 @@ dialog:has(.growth-journal) > .line {z-index:1}
   .growth-track:has(.growth-gain) progress {opacity:1}
   .growth-gain {display:none}
 }
+
+/* Opening the notebook never changes its dimensions or its accessible values. */
+@media (prefers-reduced-motion:no-preference) {
+  .growth-arriving img {animation:growth-book-hop 300ms ease-out}
+  .growth-arriving .growth-intro-fill {animation:growth-book-fill 500ms ease-out}
+  @keyframes growth-book-hop {0%,100%{transform:translateY(0)}45%{transform:translateY(-9px)}}
+  @keyframes growth-book-fill {from{transform:scaleX(0)}to{transform:scaleX(1)}}
+}
+.growth-journal-track {grid-column:span 2;position:relative;width:100%;height:14px;border-radius:7px;background:#e6e6dc;overflow:hidden}
+.growth-journal-track progress {display:block;height:14px;width:100%}
+.growth-arriving .growth-journal-track progress {opacity:0}
+.growth-intro-fill {position:absolute;inset:0 auto 0 0;background:var(--olive);border-radius:7px;transform-origin:left center}
+.growth-max + .growth-intro-fill {background:#b48313}
+@media (forced-colors:active) {.growth-arriving .growth-journal-track progress{opacity:1}.growth-intro-fill{display:none}}
+/* Keep notices separate from the completion card and outside document flow. */
+.level-notice {
+  position:fixed;z-index:8;right:24px;bottom:24px;width:min(440px,calc(100vw - 48px));
+  display:grid;grid-template-columns:100px minmax(0,1fr);align-items:center;gap:12px;padding:16px 38px 16px 16px;
+  border:2px solid #a7ac62;border-radius:22px;background:linear-gradient(120deg,#fffef8,#fff6d6);
+  color:var(--ink);box-shadow:0 5px 24px #4a442d38;pointer-events:none;
+}
+.level-notice[hidden] {display:none}
+.level-notice[data-kind=five] {border-color:#e09b42;background:linear-gradient(120deg,#fffdf4,#ffebc3)}
+.level-notice[data-kind=ten] {border-color:#b69a45;background:linear-gradient(125deg,#fffef5,#ffe6a3)}
+.level-notice[data-kind=fifty] {border:3px double #9471b6;background:linear-gradient(125deg,#fffaf0,#eee3fc,#fff2c9)}
+.level-notice[data-kind=hundred] {border:3px double #a27925;background:linear-gradient(120deg,#fff9ec,#ffdfaf,#e8f4f6,#f3e4ff)}
+.level-notice[data-kind=fifty],.level-notice[data-kind=hundred] {width:min(480px,calc(100vw - 48px));grid-template-columns:132px minmax(0,1fr)}
+.level-notice[data-presentation=compact] {width:min(305px,calc(100vw - 48px));grid-template-columns:58px minmax(0,1fr);padding-block:10px}
+.level-art {display:grid;place-items:center;aspect-ratio:1;font-size:3rem;color:#a57a18}
+.level-art img {display:block;width:100%;height:100%;object-fit:contain}
+.level-copy {display:grid;gap:3px;line-height:1.4;min-width:0}
+.level-kicker {color:#80571d;letter-spacing:.04em;font-size:.85rem}
+.level-range {font-size:1.4rem;color:var(--ink);white-space:nowrap}
+.level-notice[data-kind=hundred] .level-range {color:#77490e}
+.level-message,.level-hint p {margin:0;font-size:.95rem}
+.level-hint {display:flex;gap:7px;border-top:1px dashed #b7aa76;margin-top:5px;padding-top:8px;font-size:.84rem;line-height:1.45}
+.level-pointer {flex:0 0 42px;align-self:center}
+.level-pointer img {width:100%;display:block}
+.level-hint b {color:#76562b}
+.level-hint small {color:#4d632c;font-weight:700}
+.level-dismiss {position:absolute;right:9px;top:9px;padding:0;width:28px;height:28px;font-weight:bold;line-height:1;pointer-events:auto}
+@media (prefers-reduced-motion:no-preference) {
+  .level-moving {animation:level-arrive 240ms ease-out}
+  .level-moving .level-kicker {animation:level-glow 900ms ease-out}
+  @keyframes level-arrive {from{transform:translateY(10px);opacity:0}to{transform:translateY(0);opacity:1}}
+  @keyframes level-glow {0%,100%{text-shadow:none}40%{text-shadow:0 0 12px #f4ac18}}
+}
+@media (forced-colors:active) {.level-notice{border:2px solid CanvasText}}
+@media (max-width:530px) {.level-notice,.level-notice[data-kind=fifty],.level-notice[data-kind=hundred]{right:8px;bottom:8px;width:calc(100vw - 16px);grid-template-columns:72px minmax(0,1fr);padding-left:10px;gap:6px}.level-range{font-size:1.15rem}}
+/* The five-level banzai includes paper confetti without touching #12's portrait. */
+.level-notice[data-kind=five] .level-art,.level-notice[data-kind=ten] .level-art {
+  background:radial-gradient(circle at 10% 20%,#eab75e 2px,transparent 3px),radial-gradient(circle at 85% 12%,#b8bd74 2px,transparent 3px),radial-gradient(circle at 8% 85%,#d78f9e 3px,transparent 4px),radial-gradient(circle at 90% 76%,#a7c5d9 3px,transparent 4px);
+}
+.level-announce {position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

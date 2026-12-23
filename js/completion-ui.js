@@ -170,5 +170,8 @@ const PaletteCompletionUI = (() => {
     still();
     return {capture,play,sync,stop};
   }
-  return {scenes,create};
+  return {scenes,create, asset(key) {
+    const scene = scenes[key];
+    return scene && {motion:source(scene.motion),still:scene.still ? source(scene.still) : ICONS.mascot.src,cycle:scene.cycle};
+  }};
 })();

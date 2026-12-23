@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const allowed = Object.freeze(require('./package-inputs.json'));
-const excludedRuntime = new Set(['assets/completion/README.md','assets/welcome/README.md']); // provenance/development notes; not an app dependency
+const excludedRuntime = new Set(['assets/completion/README.md','assets/welcome/README.md','assets/growth/README.md']); // provenance/development notes; not an app dependency
 const runtimeRoots = ['assets','css','js'];
 // A future root license/notice requires explicit manifest approval, never an
 // implicit extension-based copy (and never silent loss of its attribution).
@@ -165,6 +165,23 @@ function collectInputs(root) {
   const welcomePaths=[reference(welcomeMotion[2],welcomeFile,'.'),reference(welcomeStill[2],welcomeFile,'.')];
   must(new Set(welcomePaths).size===welcomePaths.length,'初回案内素材の重複');
   equalSet(welcomePaths,allowed.filter(x=>x.startsWith('assets/welcome/')),'初回案内素材2点');
+
+  // Growth uses an independently validated literal JSON registry. Completion
+  // scene aliases delegate to the already-validated completion registry.
+  const growthFile='js/growth-assets.js', growthSource=read(growthFile);
+  const growthTable=growthSource.match(/\bconst GROWTH_ASSETS\s*=\s*([\s\S]*?);/);
+  must(growthTable,'成長演出素材台帳が見つかりません');
+  let growth;
+  try {growth=JSON.parse(growthTable[1]);} catch(e) {fail(growthFile+' の素材台帳が正しいJSONではありません: '+e.message);}
+  must(growth?.book==='assets/growth/piyochiku-book.webp' && growth.scenes && typeof growth.scenes==='object','成長記録・演出の素材台帳が不正');
+  const growthPaths=[reference(growth.book,growthFile,'.')];
+  equalSet(Object.keys(growth.scenes),['pointer','star','trophy','crown','divine'],'成長演出5種類');
+  for(const [id,scene] of Object.entries(growth.scenes)) {
+    must(scene?.motion==='assets/growth/piyochiku-'+id+'.webp' && scene?.still==='assets/growth/piyochiku-'+id+'-still.webp', '成長演出IDと素材パスが不一致: '+id);
+    must(Number.isInteger(scene.cycle)&&scene.cycle>0,'成長演出尺が不正: '+id);
+    growthPaths.push(reference(scene.motion,growthFile,'.'),reference(scene.still,growthFile,'.'));
+  }
+  equalSet(growthPaths,allowed.filter(x=>x.startsWith('assets/growth/')),'成長演出・手帳素材11点');
 
   // Current runtime convention: static asset strings are document-relative;
   // CommonJS test/module paths are file-relative. The browser QA independently
