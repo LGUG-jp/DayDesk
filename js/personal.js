@@ -711,7 +711,8 @@ const readCommittedGrowth = (() => {
     const quoteButton=button('今日の一言を編集',quoteView.open);
     quoteButton.id='quote-settings';
     const activityButton=button('活動記録',activity.open);activityButton.id='activity-open';
-    $('#contents').append(s,label,growthLabel,hintLabel,quoteButton,activityButton,info);
+    const actions=element('div','','settings-actions');actions.append(quoteButton,activityButton);
+    $('#contents').append(s,label,growthLabel,hintLabel,actions,info);
   });
   route($('#history'), 'onclick', () => {viewedHints.add('history');history.open();});
   notice.onclick = manage;

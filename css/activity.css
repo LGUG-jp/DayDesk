@@ -32,7 +32,9 @@ dialog:has(.activity-record)>.line{z-index:2}
 .activity-chip{width:12px;height:12px;display:inline-block}
 .activity-hint,.activity-breakdown{font-size:.88rem;margin:8px 0}
 .activity-detail{margin-top:15px;border-top:1px solid #d0bea3;padding-top:14px}
-.activity-detail .history-row{display:flex;align-items:baseline;gap:12px}
+.settings-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.activity-detail .history-row{display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:baseline;gap:12px}
+.activity-detail .history-kind{white-space:nowrap;justify-self:start}
 .activity-detail .history-row time{font-variant-numeric:tabular-nums}
 .activity-detail h4:focus-visible{outline:2px solid currentColor}
 @media(forced-colors:active){.activity-record .activity-cell[aria-pressed=true]{outline:2px solid Highlight}.activity-record [data-level=future]{border-style:dotted}}
