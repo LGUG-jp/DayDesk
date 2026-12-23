@@ -263,7 +263,8 @@ const PaletteData = (() => {
     check(
       ['standard', 'piyochiku'].includes(d.settings.theme) &&
         typeof d.settings.privateMode === 'boolean' &&
-        (d.settings.animations === undefined || typeof d.settings.animations === 'boolean'),
+        (d.settings.animations === undefined || typeof d.settings.animations === 'boolean') &&
+        (d.settings.showGrowth === undefined || typeof d.settings.showGrowth === 'boolean'),
     );
     if (d.settings.routineOrder !== undefined) {
       const o=d.settings.routineOrder;

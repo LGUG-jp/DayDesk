@@ -1,0 +1,30 @@
+/* Keep the number and the original portrait independent from the small XP meter. */
+.growth-side {display:grid;justify-items:center;align-content:center;gap:4px}
+#growth-mini:not([hidden]) {display:grid;min-width:86px;justify-items:center;gap:2px;font-size:.75rem;line-height:1.2;font-variant-numeric:tabular-nums}
+#growth-mini b {color:var(--ink);font-size:.88rem}
+#growth-mini progress {width:80px;height:8px}
+progress {accent-color:var(--olive)}
+dialog:has(.growth-journal) {width:min(620px,94vw)}
+dialog:has(.growth-journal) > .line {z-index:1}
+.growth-journal {white-space:normal;line-height:1.5;font-size:1rem}
+.growth-hero {display:flex;gap:20px;align-items:center;background:#f1f3df;border-radius:12px;padding:8px 20px}
+.growth-hero img {width:clamp(75px,14vw,112px);height:auto}
+.growth-hero>div {flex:1;display:grid;grid-template-columns:auto 1fr;gap:2px 12px;align-items:baseline}
+.growth-hero b {font-size:1.65rem}
+.growth-hero progress,.growth-caption {grid-column:span 2;width:100%}
+.growth-caption {text-align:right;font-variant-numeric:tabular-nums}
+.growth-stats {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:14px 0;text-align:center}
+.growth-stats div+div {border-left:1px solid var(--line)}
+.growth-stats dt,.growth-caption {font-size:.82rem}
+.growth-stats dd {margin:0;font-weight:700;color:var(--rust)}
+.growth-details {margin:8px 0}
+.growth-details summary {font-weight:bold;background:#f4f1df}
+.growth-history {padding:0;list-style:none;margin:8px 0}
+.growth-history li {display:grid;grid-template-columns:6.5em 1fr auto;gap:8px;border-bottom:1px solid var(--line);padding:5px 2px}
+.growth-history time,.growth-history strong {font-size:.9rem}
+.growth-history strong,.growth-rules dd {color:#526428}
+.growth-pages {display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.9rem}
+.growth-rules {display:grid;grid-template-columns:1.2fr 1fr;font-size:.95rem}
+.growth-rules dt,.growth-rules dd {margin:0;padding:6px 3px;border-bottom:1px solid var(--line)}
+#contents label:has(>input[type=checkbox]) {display:block}
+#contents label > input[type=checkbox] {width:auto;margin-inline-end:6px}

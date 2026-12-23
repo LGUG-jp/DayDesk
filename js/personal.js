@@ -95,7 +95,8 @@ const readCommittedGrowth = (() => {
       const next=D.parse(record.json);
       next.settings.privateMode ||= doc.settings.privateMode || !!readMask();
       doc=next; rev=record.revision;
-      growth.accept(record.json, next.events.at(-1), true);
+      growth.accept(record.json, publishedTail = next.events.at(-1), true);
+      committedVisible = next.settings.showGrowth !== false;
       feedback.load(doc); published=feedback.checkpoint(); updateDay();
       if(personal()) {
         const refocus=restoreListFocus();
@@ -112,12 +113,15 @@ const readCommittedGrowth = (() => {
       if(!retryOnNextWake && peerChange && canRefresh()) queueMicrotask(refreshPeer);
     }
   }
-  function publish(state) {
-    if(state===published) return;
+  function publish(state, growthChanged = false) {
+    if(state===published && !growthChanged) return;
     published=state;
     try { channel?.postMessage('changed'); } catch { /* Notifications are optional; IndexedDB has committed. */ }
   }
   dialog.addEventListener('close', refreshPeer);
+  const journal = growthControls(() => readCommittedGrowth());
+  let publishedTail, committedVisible = true;
+  const syncJournal = () => journal.sync(personal() && ready && committedVisible);
   const notice = $('#storage');
   const note = $('textarea');
   // textarea exposes LF even when a restored JSON note contains CRLF or bare CR.
@@ -186,11 +190,15 @@ const readCommittedGrowth = (() => {
         const n = revision, nextFeedback = feedback.checkpoint();
         try {
           const json = JSON.stringify(doc), tail = doc.events.at(-1);
+          const visible = doc.settings.showGrowth !== false;
           rev = await S.write(db, rev, json);
           growth.accept(json, tail);
           saved = n;
           feedback.settled(nextFeedback);
-          publish(nextFeedback);
+          publish(nextFeedback, tail !== publishedTail || visible !== committedVisible);
+          publishedTail = tail;
+          committedVisible = visible;
+          syncJournal();
           if(n===revision) finishMask();
         } catch (e) {
           feedback.clear();
@@ -321,9 +329,10 @@ const readCommittedGrowth = (() => {
         PaletteRoutines.sync(target, now);
         const json = JSON.stringify(target);
         rev = await S.write(db, rev, json);
-        growth.accept(json, target.events.at(-1), true);
+        growth.accept(json, publishedTail = target.events.at(-1), true);
+        committedVisible = target.settings.showGrowth !== false;
         doc = target;
-        feedback.load(doc); publish(feedback.checkpoint());
+        feedback.load(doc); publish(feedback.checkpoint(), true);
         const hiddenDuringWrite=!doc.settings.privateMode && beforeWrite!==peerMaskEpoch;
         if(hiddenDuringWrite) doc.settings.privateMode=true;
         if(doc.settings.privateMode && !wasMasked && !hiddenDuringWrite) rememberMask();
@@ -458,6 +467,7 @@ const readCommittedGrowth = (() => {
       '▸ 非表示リスト ' + hiddenItems.length + '件';
     const noteText = textareaValue(doc.note);
     if (!composingNote && $('textarea').value !== noteText) $('textarea').value = noteText;
+    syncJournal();
     counts(todayRows.length);
     history.refresh(replay,todayRows,now);
     countdowns.render();
@@ -473,6 +483,7 @@ const readCommittedGrowth = (() => {
       flush();
       privateMode = false;
       weightTheme = 0;
+      syncJournal();
       routines.reset();clearTimeout(wakeTimer);
       countdowns.leave();
       reset();
@@ -559,7 +570,11 @@ const readCommittedGrowth = (() => {
     motion.type='checkbox'; motion.checked=doc.settings.animations!==false;
     motion.onchange=()=>{doc.settings.animations=motion.checked;feedback.clear();mark();};
     label.append(motion,'達成演出を表示する');
-    $('#contents').append(s,label,info);
+    const growthLabel=element('label',''), toggle=document.createElement('input');
+    toggle.type='checkbox'; toggle.checked=doc.settings.showGrowth!==false;
+    toggle.onchange=()=>{doc.settings.showGrowth=toggle.checked;mark();};
+    growthLabel.append(toggle,'成長記録・レベルを表示する');
+    $('#contents').append(s,label,growthLabel,info);
   });
   route($('#history'), 'onclick', history.open);
   notice.onclick = manage;
@@ -580,7 +595,8 @@ const readCommittedGrowth = (() => {
         rev = record.revision;
         try {
           doc = D.parse(record.json);
-          growth.accept(record.json, doc.events.at(-1), true);
+          growth.accept(record.json, publishedTail = doc.events.at(-1), true);
+          committedVisible = doc.settings.showGrowth !== false;
         } catch (e) {
           corrupt = true;
           throw e;
@@ -642,6 +658,6 @@ const readCommittedGrowth = (() => {
     } else rollover();
   });
   setInterval(rollover, 60000);
-  init();
+  queueMicrotask(init);
   return growth.read; // Stage 2/3: read-only; never exposes an uncommitted draw or completion.
 })();

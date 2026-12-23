@@ -1,0 +1,87 @@
+// Stage 2: exercise the actual dashboard, settings, storage, and journal using only fictional data.
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
+const {pathToFileURL}=require('node:url'),{chromium}=require('playwright'),D=require('../../js/data.js');
+const today=new Date(2028,1,29,12),now='2028-02-29T12:00:00+09:00';
+function dashboard(){
+  const d=D.empty();D.visit(d,today);
+  for(let i=0;i<105;i++){
+    const t=D.create(d,'task','資料の点検 '+(i+1),today);t.weight=i===0?2:3;D.action(d,t.id,'complete',today);
+  }
+  for(const [i,name] of ['会場の予約を確認','春の便りを作成','読書会の準備'].entries())D.create(d,'task',name,today).weight=i;
+  D.create(d,'routine','机の上を整える',today);D.create(d,'routine','日誌を記入する',today);
+  const c=D.create(d,'countdown','春の読書会',today);c.date='2028-03-05';c.iconId='event-books';
+  d.note='次の読書会で読みたい本を選ぶ。';return d;
+}
+function visits(n){
+  const d=D.empty();
+  // Append distinct local dates directly: fixture preparation itself must not replay O(n²) visits.
+  for(let i=0;i<n;i++){
+    const day=new Date(2028,1,29+i+1-n,12);d.events.push({id:'v'+i,at:day.toISOString(),day:D.day(day),op:'visit',target:null,name:null,undoOf:null,occurrence:null});
+  }
+  return d;
+}
+(async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'tp-growth-'));
+  let ctx,p;
+  const launch=async()=>{ctx=await chromium.launchPersistentContext(dir,{executablePath:process.env.CHROMIUM_PATH||undefined,
+    args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu'],locale:'ja-JP',timezoneId:'Asia/Tokyo',viewport:{width:1920,height:1080},deviceScaleFactor:1,reducedMotion:'reduce'});
+    p=await ctx.newPage();p.setDefaultTimeout(10000);p.on('pageerror',e=>errors.push(String(e)));
+    await p.addInitScript(()=>{Math.random=()=>0.5;});
+    await p.clock.setFixedTime(new Date(now));await p.goto(pathToFileURL(path.resolve('index.html')).href);await ready();
+    const start=p.locator('#welcome-start');if(await start.isVisible())await start.click();};
+  const ready=()=>p.waitForFunction(()=>!document.querySelector('main').inert&&document.querySelector('#storage').textContent==='保存・復元');
+  const close=()=>p.keyboard.press('Escape'), button=n=>p.getByRole('button',{name:n,exact:true});
+  const geometry=()=>p.locator('main .panel').evaluateAll(es=>es.map(e=>[e.offsetLeft,e.offsetTop,e.offsetWidth,e.offsetHeight]));
+  const open=async()=>{await p.locator('#growth-open').focus();await p.keyboard.press('Enter');await p.locator('.growth-journal').waitFor();};
+  const level=async n=>assert.equal(await p.locator('#growth-mini b').innerText(),'Lv.'+n);
+  const total=async n=>assert.equal(await p.locator('.growth-stats dd').first().innerText(),n.toLocaleString('ja-JP')+' XP');
+  async function restore(d){
+    await p.locator('#storage').click();await p.getByLabel('復元するJSON').setInputFiles({name:'fiction.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(d))});
+    await button('全件を置き換える').click();await p.getByText('復元しました。',{exact:true}).waitFor();await close();await ready();
+  }
+  async function shot(name,loc=p){if(process.env.GROWTH_SHOTS){await fs.mkdir(process.env.GROWTH_SHOTS,{recursive:true});await loc.screenshot({path:path.join(process.env.GROWTH_SHOTS,name+'.png')});}}
+  async function toggle(){await p.locator('#guide').click();await p.getByLabel('成長記録・レベルを表示する').click();await ready();await close();}
+  const errors=[];
+  try{
+    await launch();await level(1);const bounds=await geometry();assert.equal(bounds.length,5);
+    await restore(dashboard());await level(24);assert.equal(await p.locator('output').innerText(),'105');
+    assert.equal(await p.locator('#growth-mini span').innerText(),'175 / 250 XP');
+    assert.deepEqual(await geometry(),bounds);
+    const boxes=await p.locator('.done>div').evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect();return [r.left,r.right];}));
+    assert(boxes[0][1]<=boxes[1][0]&&boxes[1][1]<=boxes[2][0]);await shot('dashboard');
+    await open();await total(3165);assert.equal(await p.locator('.growth-stats dd').last().innerText(),'75 XP');
+    await p.locator('.growth-hero img').evaluate(i=>i.decode());await shot('journal',p.locator('dialog:has(.growth-journal)'));
+    const history=p.getByText('経験値の獲得履歴',{exact:true}),guide=p.getByText('経験値の貯め方・配点',{exact:true});
+    await history.focus();await p.keyboard.press('Enter');assert.equal(await p.locator('.growth-history li').count(),20);
+    await shot('awards',p.locator('dialog:has(.growth-journal)'));await button('次へ').click();assert.match(await p.locator('.growth-pages').innerText(),/21〜40/);
+    await history.click();await guide.click();await shot('rules',p.locator('dialog:has(.growth-journal)'));await close();
+    assert(await p.locator('#growth-open').evaluate(e=>e===document.activeElement));
+    await toggle();assert(await p.locator('#growth-open').isHidden());assert.deepEqual(await geometry(),bounds);
+    await ctx.close();await launch();assert(await p.locator('#growth-mini').isHidden());
+    await p.locator('#tasks input[type=checkbox]').first().click();await ready();await toggle();await open();await total(3170);await close();
+    await p.locator('#history').click();
+    await p.locator('.history-row').filter({hasText:'会場の予約を確認'}).getByRole('button',{name:'取消'}).click();
+    await close();await ready();await open();await total(3165);await close();
+    await p.getByRole('checkbox',{name:'会場の予約を確認を完了',exact:true}).click();await ready();await open();await total(3170);await close();
+    for(const [n,l] of [[2548,50],[9898,99],[10101,100]]){
+      await restore(visits(n));await level(l);await open();await total(n*5);
+      if(l===100){assert.equal(await p.locator('.growth-caption').innerText(),'MAX');assert.equal(await p.locator('.growth-hero progress').evaluate(e=>e.position),1);}
+      await close();
+    }
+    await restore(dashboard());await p.locator('#mode').selectOption({index:0});assert(await p.locator('#growth-open').isHidden());
+    await p.locator('#mode').selectOption('personal');await level(24);
+    await p.clock.setFixedTime(new Date('2028-03-01T12:00:00+09:00'));await p.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await ready();
+    await open();await total(3170);assert.equal(await p.locator('.growth-stats dd').nth(1).innerText(),'5 XP');await close();
+    await p.evaluate(()=>{PaletteStore.write=async()=>{throw Error('架空の保存失敗');};});
+    await p.locator('#tasks input[type=checkbox]').first().click();await p.getByText('未保存・対処',{exact:true}).waitFor();
+    await open();await total(3170);await close();
+    // A fresh store with its first visit not yet committed must have an empty journal.
+    const blank=await ctx.newPage();
+    await blank.addInitScript(()=>{indexedDB.open=()=>{throw Error('test storage unavailable');};});
+    await blank.goto(pathToFileURL(path.resolve('index.html')).href);await blank.getByText('未保存・対処',{exact:true}).waitFor();
+    await blank.locator('#growth-open').click();await blank.getByText('経験値の獲得履歴',{exact:true}).click();
+    assert(await blank.getByText('経験値の獲得履歴はまだありません。',{exact:true}).isVisible());
+    await blank.close();assert.deepEqual(errors,[]);console.log('PASS Stage2: Lv1/24/50/99/100, 105 completions, 10k+ awards, settings/restart, restore, keyboard, midnight, failed save, fixed 5 cards');
+  }finally{if(ctx)await ctx.close();await fs.rm(dir,{recursive:true,force:true});}
+})().catch(e=>{console.error(e);process.exitCode=1;});

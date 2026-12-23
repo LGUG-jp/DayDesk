@@ -156,6 +156,12 @@ async function scenario(p,kind){
   assert.equal((await decode(p,'#plans img'))[0].src,iconSrc);
   await p.locator('#history').click();assert.equal(await p.locator('.history-row').count(),12);await close(p);
   assert.equal(await p.evaluate(()=>readCommittedGrowth().totalXP),745); // two visits, capped registrations, saved task weights, routine, gold→legend
+  await p.locator('#growth-open').click();
+  assert.equal(await p.locator('.growth-stats dd').first().innerText(),'745 XP');
+  await decode(p,'.growth-hero img');
+  await p.getByText('経験値の獲得履歴',{exact:true}).click();
+  assert.match(await p.locator('.growth-history').innerText(),/伝説ぴよちくの初出現/);
+  await p.keyboard.press('Escape');
   const data=await backup(p);
   console.log('PASS',kind,': 5 features, stored 12 completions, 80 event + 8 weight icons, holiday adjustment, favicon/logo, 6 motion assets and held pose/reload');
   return data;

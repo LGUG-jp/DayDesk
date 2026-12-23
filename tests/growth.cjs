@@ -127,3 +127,11 @@ test('committed snapshot survives optimistic mutation, same-tail edits and same-
   assert.throws(()=>{tracker.read().awards.push({});});
   assert(!JSON.stringify(tracker.read()).includes(d.note));
 });
+test('growth visibility is a v1-compatible optional boolean and never changes XP',()=>{
+  const doc=D.empty();D.visit(doc,first);
+  for(const value of [undefined,false,true]){
+    doc.settings.showGrowth=value;const parsed=D.parse(JSON.stringify(doc));
+    assert.equal(parsed.settings.showGrowth,value);assert.equal(G.project(parsed).totalXP,5);
+  }
+  doc.settings.showGrowth='false';assert.throws(()=>D.parse(JSON.stringify(doc)));
+});
