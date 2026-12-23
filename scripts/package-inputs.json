@@ -114,6 +114,7 @@
   "js/countdown-ui.js",
   "js/dashboard.js",
   "js/data.js",
+  "js/growth-model.js",
   "js/history-model.js",
   "js/history-ui.js",
   "js/holidays.js",

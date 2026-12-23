@@ -70,8 +70,7 @@ const PaletteRoutines = (() => {
       };
     return { ...o, active: !!t.armed || o.at <= now.getTime(), reason: t.lastReason || '未到来' };
   }
-  const eventOrigin = (e) =>
-    e.occurrence && e.occurrence.endsWith('T00:00:00.000Z') ? e.occurrence.slice(0, 10) : e.day;
+  const eventOrigin = D.occurrenceDay;
   function normalizeOpts(r) {
     const d = C.defaults();
     const freq = r.frequency ?? d.frequency;
