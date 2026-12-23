@@ -11,6 +11,7 @@
     "test:browser": "node tests/browser/storage.cjs && node tests/browser/tasks.cjs && node tests/browser/routines.cjs && node tests/browser/note.cjs && node tests/browser/countdown.cjs && node tests/browser/history.cjs && node tests/browser/all-data.cjs && node tests/browser/save-exit.cjs && node tests/browser/completion.cjs && node tests/browser/completion-peer.cjs",
     "package": "node scripts/package.cjs",
     "test:package": "node --test tests/package.cjs",
+    "posttest:browser": "npm run test:browser:growth",
     "test:browser:growth": "node tests/browser/growth.cjs",
     "test:package:browser": "node tests/browser/package.cjs"
   },

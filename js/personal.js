@@ -96,7 +96,7 @@ const readCommittedGrowth = (() => {
       next.settings.privateMode ||= doc.settings.privateMode || !!readMask();
       doc=next; rev=record.revision;
       growth.accept(record.json, publishedTail = next.events.at(-1), true);
-      committedVisible = next.settings.showGrowth !== false;
+      publishedVisible = next.settings.showGrowth !== false;
       feedback.load(doc); published=feedback.checkpoint(); updateDay();
       if(personal()) {
         const refocus=restoreListFocus();
@@ -119,9 +119,9 @@ const readCommittedGrowth = (() => {
     try { channel?.postMessage('changed'); } catch { /* Notifications are optional; IndexedDB has committed. */ }
   }
   dialog.addEventListener('close', refreshPeer);
-  const journal = growthControls(() => readCommittedGrowth(), () => doc.settings.animations !== false);
-  let publishedTail, committedVisible = true;
-  const syncJournal = (local = false) => journal.sync(personal() && ready && committedVisible, local);
+  const journal = growthControls(growth.read, () => doc.settings.animations !== false);
+  let publishedTail, publishedVisible = true;
+  const syncJournal = (local = false) => journal.sync(personal() && ready && doc.settings.showGrowth !== false, local);
   const notice = $('#storage');
   const note = $('textarea');
   // textarea exposes LF even when a restored JSON note contains CRLF or bare CR.
@@ -195,9 +195,9 @@ const readCommittedGrowth = (() => {
           growth.accept(json, tail);
           saved = n;
           feedback.settled(nextFeedback);
-          publish(nextFeedback, tail !== publishedTail || visible !== committedVisible);
+          publish(nextFeedback, tail !== publishedTail || visible !== publishedVisible);
           publishedTail = tail;
-          committedVisible = visible;
+          publishedVisible = visible;
           syncJournal(true);
           if(n===revision) finishMask();
         } catch (e) {
@@ -330,7 +330,7 @@ const readCommittedGrowth = (() => {
         const json = JSON.stringify(target);
         rev = await S.write(db, rev, json);
         growth.accept(json, publishedTail = target.events.at(-1), true);
-        committedVisible = target.settings.showGrowth !== false;
+        publishedVisible = target.settings.showGrowth !== false;
         doc = target;
         feedback.load(doc); publish(feedback.checkpoint(), true);
         const hiddenDuringWrite=!doc.settings.privateMode && beforeWrite!==peerMaskEpoch;
@@ -566,13 +566,13 @@ const readCommittedGrowth = (() => {
     const h=PaletteHolidays.calendar, info=element('p',h
       ? '祝日：内閣府「国民の祝日について」公式CSV（公共データ利用規約第1.0版）を日付・名称に変換。'+h.first+'～'+h.last+'年、'+h.count+'件。取得 '+h.retrieved+'、変換 '+h.converted+'。'
       : '祝日データが未確認です。祝日調整時は元の指定日で暫定表示します。');
-    const label=element('label',''), motion=document.createElement('input');
+    const label=element('label','','display-option'), motion=document.createElement('input');
     motion.type='checkbox'; motion.checked=doc.settings.animations!==false;
     motion.onchange=()=>{doc.settings.animations=motion.checked;feedback.clear();mark();};
     label.append(motion,'達成演出を表示する');
-    const growthLabel=element('label',''), toggle=document.createElement('input');
+    const growthLabel=element('label','','display-option'), toggle=document.createElement('input');
     toggle.type='checkbox'; toggle.checked=doc.settings.showGrowth!==false;
-    toggle.onchange=()=>{doc.settings.showGrowth=toggle.checked;mark();};
+    toggle.onchange=()=>{doc.settings.showGrowth=toggle.checked;syncJournal();mark();};
     growthLabel.append(toggle,'成長記録・レベルを表示する');
     $('#contents').append(s,label,growthLabel,info);
   });
@@ -596,7 +596,7 @@ const readCommittedGrowth = (() => {
         try {
           doc = D.parse(record.json);
           growth.accept(record.json, publishedTail = doc.events.at(-1), true);
-          committedVisible = doc.settings.showGrowth !== false;
+          publishedVisible = doc.settings.showGrowth !== false;
         } catch (e) {
           corrupt = true;
           throw e;
@@ -658,6 +658,6 @@ const readCommittedGrowth = (() => {
     } else rollover();
   });
   setInterval(rollover, 60000);
-  queueMicrotask(init);
+  init();
   return growth.read; // Stage 2/3: read-only; never exposes an uncommitted draw or completion.
 })();

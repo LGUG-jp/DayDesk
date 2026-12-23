@@ -43,7 +43,7 @@ function growthControls(read, motion) {
       li.append(date,element('span',reasons[row.reason] || '活動'),element('strong','+'+xp(row.xp)));fields.list.append(li);
     }
     fields.empty.hidden=rows.length!==0;
-    fields.count.textContent=rows.length?(page*pageSize+1)+'〜'+(page*pageSize+rows.length)+' / '+fmt.format(s.awards.length)+'件':'0件';
+    fields.count.textContent=rows.length?fmt.format(page*pageSize+1)+'〜'+fmt.format(page*pageSize+rows.length)+' / '+fmt.format(s.awards.length)+'件':'0件';
     fields.prev.disabled=page===0; fields.next.disabled=end<=pageSize;
     shownPage=page;
   }

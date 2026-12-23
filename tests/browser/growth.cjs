@@ -45,6 +45,28 @@ function visits(n){
   const errors=[];
   try{
     await launch();await level(1);const bounds=await geometry();assert.equal(bounds.length,5);
+    // Settings CSS must not turn the weekly or holiday choices into vertical columns.
+    await p.locator('#new-routine').click();
+    await p.getByLabel('周期',{exact:true}).selectOption('weekly');
+    await p.getByLabel('休日の場合',{exact:true}).selectOption('before');
+    for(const group of ['曜日','調整対象']){
+      const labels=p.getByRole('group',{name:group,exact:true}).locator('label');
+      const rects=await labels.evaluateAll(nodes=>nodes.map(el=>{const r=el.getBoundingClientRect();return [r.x,r.y];}));
+      assert.equal(rects.length,group==='曜日'?7:2);
+      assert(rects.every(([x,y],i)=>y===rects[0][1] && (!i || x>rects[i-1][0])),group+' should be a row');
+    }
+    await close();
+    // Peer updates while the read-only journal is open: registration (not a
+    // completion) must refresh XP; a committed hide closes it and restores focus.
+    const peer=await ctx.newPage();peer.setDefaultTimeout(10000);peer.on('pageerror',e=>errors.push(String(e)));
+    await peer.clock.setFixedTime(new Date(now));await peer.goto(p.url());
+    await peer.waitForFunction(()=>!document.querySelector('main').inert && document.querySelector('#storage').textContent==='保存・復元');
+    if(await peer.locator('#welcome-start').isVisible())await peer.locator('#welcome-start').click();
+    await peer.locator('#growth-open').click();
+    await p.getByLabel('タスク名',{exact:true}).fill('架空の登録同期');await p.getByLabel('タスク名',{exact:true}).press('Enter');
+    await peer.waitForFunction(()=>document.querySelector('.growth-stats dd')?.textContent==='7 XP');
+    await toggle();await peer.waitForFunction(()=>document.querySelector('#growth-open').hidden && !document.querySelector('.growth-journal') && document.activeElement===document.querySelector('#guide'));
+    await toggle();await peer.locator('#growth-open').waitFor();await peer.close();
     await restore(dashboard());await level(24);assert.equal(await p.locator('output').innerText(),'105');
     assert.equal(await p.locator('#growth-mini span').innerText(),'175 / 250 XP');
     assert.deepEqual(await geometry(),bounds);
@@ -66,7 +88,13 @@ function visits(n){
     await p.getByRole('checkbox',{name:'会場の予約を確認を完了',exact:true}).click();await ready();await open();await total(3170);await close();
     for(const [n,l] of [[2548,50],[9898,99],[10101,100]]){
       await restore(visits(n));await level(l);await open();await total(n*5);
-      if(l===100){assert.equal(await p.locator('.growth-caption').innerText(),'MAX');assert.equal(await p.locator('.growth-hero progress').evaluate(e=>e.position),1);}
+      if(l===100){
+        assert.equal(await p.locator('.growth-caption').innerText(),'MAX');assert.equal(await p.locator('.growth-hero progress').evaluate(e=>e.position),1);
+        await p.getByText('経験値の獲得履歴',{exact:true}).click();
+        // Move via the actual pager's click handler; no direct mutation of page state.
+        await button('次へ').evaluate(el=>{for(let i=0;i<50;i++)el.click();});
+        assert.equal(await p.locator('.growth-pages span').innerText(),'1,001〜1,020 / 10,101件');
+      }
       await close();
     }
     await restore(dashboard());await p.locator('#mode').selectOption({index:0});assert(await p.locator('#growth-open').isHidden());
@@ -75,6 +103,16 @@ function visits(n){
     await open();await total(3170);assert.equal(await p.locator('.growth-stats dd').nth(1).innerText(),'5 XP');await close();
     await p.evaluate(()=>{PaletteStore.write=async()=>{throw Error('架空の保存失敗');};});
     await p.locator('#tasks input[type=checkbox]').first().click();await p.getByText('未保存・対処',{exact:true}).waitFor();
+    await open();await total(3170);await close();
+    // Preference changes apply to this tab even if the store is failing;
+    // neither the pending completion nor its XP should appear in the journal.
+    for(const visible of [false,true]){
+      await p.locator('#guide').click();
+      const setting=p.getByLabel('成長記録・レベルを表示する');assert.equal(await setting.isChecked(),!visible);
+      await setting.click();
+      assert.equal(await p.locator('#growth-open').evaluate(el=>!el.hidden),visible);
+      assert.equal(await p.locator('#growth-mini').evaluate(el=>!el.hidden),visible);await close();
+    }
     await open();await total(3170);await close();
     // A fresh store with its first visit not yet committed must have an empty journal.
     const blank=await ctx.newPage();
