@@ -24,6 +24,7 @@ const mimeTypes = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.png': 'image/png',
+  '.webp': 'image/webp',
   '.ico': 'image/x-icon',
 };
 
@@ -151,6 +152,7 @@ async function main() {
     p.on('pageerror', (e) => errors.push(String(e)));
     await p.goto(url);
     await p.waitForFunction("!document.querySelector('main').inert");
+    if (await p.locator('#welcome-dialog').count()) await p.locator('#welcome-start').click();
     return p;
   }
 
@@ -342,6 +344,7 @@ async function main() {
     );
     await denied.goto(root);
     await denied.getByText('未保存・対処', { exact: true }).waitFor();
+    if (await denied.locator('#welcome-dialog').count()) await denied.locator('#welcome-start').click();
     assert.equal(await denied.evaluate(() => {
       const event = new Event('beforeunload', { cancelable: true });
       dispatchEvent(event);
@@ -370,6 +373,7 @@ async function main() {
     });
     await recovery.goto(httpUrl.replace('127.0.0.1', 'localhost'));
     await recovery.getByText('未保存・対処', {exact:true}).waitFor();
+    if (await recovery.locator('#welcome-dialog').count()) await recovery.locator('#welcome-start').click();
     await recovery.evaluate(()=>sessionStorage.setItem('qaRecovered','yes'));
     await recovery.locator('#storage').click();
     await recovery.getByText('保存を再試行', {exact:true}).click();

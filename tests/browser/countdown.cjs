@@ -36,7 +36,9 @@ async function main(){
     },fixture);
     await p.clock.install({time:new Date('2028-02-28T23:58:00+09:00')});
     await p.clock.pauseAt(new Date('2028-02-28T23:59:00+09:00'));
-    await p.goto(url);await ready(p);return p;
+    await p.goto(url);await ready(p);
+    if(await p.locator('#welcome-dialog').count()) await p.locator('#welcome-start').click();
+    return p;
   }
   try {
     ctx=await start();let p=await page();const geometry=await dims(p);

@@ -53,6 +53,7 @@ async function main() {
     });
     await page.goto(address);
     await page.waitForFunction(()=>!document.querySelector('main').inert && document.querySelector('#storage').textContent==='保存・復元');
+    if(await page.locator('#welcome-dialog').count()) await page.locator('#welcome-start').click();
     return page;
   }
   async function setRoll(n=normalRoll){await p.evaluate(n=>{window.qaRoll=n;},n);}

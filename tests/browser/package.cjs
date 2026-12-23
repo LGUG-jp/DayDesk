@@ -99,7 +99,13 @@ async function restore(p,data){
   await p.getByText('復元しました。',{exact:true}).waitFor();await close(p);await ready(p);
 }
 async function scenario(p,kind){
-  await ready(p);await count(p,0);await pose(p,'normal');await assets(p);
+  await ready(p);
+  await p.locator('#welcome-dialog').waitFor({state:'visible'});
+  const [waveMotion]=await decode(p,'#welcome-dialog .welcome-mascot img');
+  assert.equal(waveMotion.src,'assets/welcome/piyochiku-wave.webp');
+  await p.locator('#welcome-start').click();
+  assert.equal(await p.locator('#welcome-dialog').count(),0);
+  await count(p,0);await pose(p,'normal');await assets(p);
   const routine='架空の休日ルーチン';
   // 2027-01-01 is a holiday, followed by a weekend. Actual UI preview and
   // scheduled appearance on Monday verify the packaged holiday data is used.
@@ -149,6 +155,15 @@ async function scenario(p,kind){
   await complete(p,'架空のタスク 11',0);await count(p,12);await scene(p,'legend');
 
   await p.reload();await ready(p);await count(p,12);await pose(p,'legend');
+  assert.equal(await p.locator('#welcome-dialog').count(),0);
+  await p.emulateMedia({reducedMotion:'reduce'});
+  await p.getByRole('button',{name:'使い方を見る',exact:true}).click();
+  await p.locator('#welcome-dialog').waitFor({state:'visible'});
+  const [waveStill]=await decode(p,'#welcome-dialog .welcome-mascot img');
+  assert.equal(waveStill.src,'assets/welcome/piyochiku-wave-still.webp');
+  await p.keyboard.press('Escape');
+  assert.equal(await p.locator('#welcome-dialog').count(),0);
+  await p.emulateMedia({reducedMotion:'no-preference'});
   assert.equal(await p.locator('.portrait').getAttribute('data-scene'),null);
   await decode(p,'.portrait img');
   assert.equal(await p.locator('textarea').inputValue(),'架空の付箋 '+kind+'\n2行目');
