@@ -19,12 +19,15 @@ const PaletteHistory = (() => {
       (t.kind === 'task' || (t.kind === 'routine' && !R.describe(t, now).active));
   }
 
+  // Immutable snapshots; later-inserted records win equal timestamps in both history views.
+  function newestFirst(events) {
+    return [...events].reverse().sort((a,b) => b.at<a.at?-1:b.at>a.at?1:0);
+  }
+
   function project(doc, day, now = new Date(), replay = D.replay(doc)) {
     const {items, latest} = index(doc, replay);
     const today = D.day(now);
-    return [...replay.active.values()].reverse()
-      .filter(e => e.day === day)
-      .sort((a,b) => Date.parse(b.at)-Date.parse(a.at))
+    return newestFirst([...replay.active.values()].filter(e => e.day === day))
       .map(e => {
         const t = items.get(e.target);
         return {
@@ -47,6 +50,6 @@ const PaletteHistory = (() => {
     return true;
   }
 
-  return {project, undo};
+  return {project, undo, newestFirst};
 })();
 if (typeof module !== 'undefined') module.exports = PaletteHistory;

@@ -524,6 +524,7 @@ const readCommittedGrowth = (() => {
   const tasks = taskControls({getDoc: () => doc, commit: () => { rememberEvidence();mark();render(); }, button});
   const countdowns=countdownControls({getDoc:()=>doc,commit:()=>{rememberEvidence();mark();render();},button});
   const history=historyControls({getDoc:()=>doc,commit:()=>{rememberEvidence();feedback.undo(doc);PaletteRoutines.sync(doc);mark();render();},button});
+  const activity=activityControls({getDoc:()=>doc,button,back:()=>{ $('#guide').click();$('#activity-open')?.focus(); }});
   let routineWakeAt=Infinity, wakeTimer;
   const routines=routineControls({getDoc:()=>doc,commit:(row)=>{
     if(row) feedback.complete(doc,doc.events.at(-1),row);
@@ -593,6 +594,7 @@ const readCommittedGrowth = (() => {
     syncJournal();
     counts(todayRows.length);
     history.refresh(replay,todayRows,now);
+    activity.refresh(replay,now);
     countdowns.render();
   }
   $('#mode').onchange = () => {
@@ -708,7 +710,9 @@ const readCommittedGrowth = (() => {
     hintLabel.append(hintToggle,'レベルアップ時のワンポイント案内を表示する');
     const quoteButton=button('今日の一言を編集',quoteView.open);
     quoteButton.id='quote-settings';
-    $('#contents').append(s,label,growthLabel,hintLabel,quoteButton,info);
+    const activityButton=button('活動記録',activity.open);activityButton.id='activity-open';
+    const actions=element('div','','settings-actions');actions.append(quoteButton,activityButton);
+    $('#contents').append(s,label,growthLabel,hintLabel,actions,info);
   });
   route($('#history'), 'onclick', () => {viewedHints.add('history');history.open();});
   notice.onclick = manage;

@@ -308,7 +308,7 @@ const PaletteData = (() => {
         if(defaults.has(q.id)) check(q.text===defaults.get(q.id));
       }
     }
-    return { states, active, celebrationDays, lastCelebration };
+    return { states, active, visitDays: days, celebrationDays, lastCelebration };
   }
   function completed(d) {
     return Array.from(replay(d).active.values());
