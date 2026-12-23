@@ -25,6 +25,7 @@ function taskControls({getDoc, commit, button}) {
       const b=button(label,()=>{
         const live=activeTask(id)?.t;
         if(!live || live[key]===value) { dialog.close(); focusRow(id,selector); return; }
+        if(key==='progress' && value===2) PaletteBadges.fact(getDoc(),'hold');
         live[key]=value; live.updated=new Date().toISOString();
         finish(id,selector);
       });
@@ -84,7 +85,7 @@ function taskControls({getDoc, commit, button}) {
     actions.append(button('今日はしない',()=>{
       const live=activeTask(id);
       if(!live){dialog.close();return;}
-      PaletteData.action(live.doc,id,'hide');finish(id);
+      PaletteData.action(live.doc,id,'hide');PaletteBadges.fact(live.doc,'defer');finish(id);
     }), button('削除…',()=>{
       const live=activeTask(id);
       if(!live){dialog.close();return;}
@@ -103,11 +104,11 @@ function taskControls({getDoc, commit, button}) {
     box.append(form,actions);name.focus();
   }
   const bindGrip=listReorder(list,()=>PaletteTasks.active(getDoc()),(id,pos)=>{
-    if(PaletteTasks.move(getDoc(),id,pos)){commit();focusRow(id,'.task-grip');}
+    if(PaletteTasks.move(getDoc(),id,pos)){PaletteBadges.fact(getDoc(),'move');commit();focusRow(id,'.task-grip');}
   });
   function shift(t,step) {
     const rows=PaletteTasks.active(getDoc()), i=rows.findIndex(x=>x.id===t.id);
-    if(i>=0 && PaletteTasks.move(getDoc(),t.id,i+step)){commit();focusRow(t.id,'.task-grip');}
+    if(i>=0 && PaletteTasks.move(getDoc(),t.id,i+step)){PaletteBadges.fact(getDoc(),'move');commit();focusRow(t.id,'.task-grip');}
   }
   function decorate(row,t) {
     const control=(name,fn,cls)=>{

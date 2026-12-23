@@ -29,10 +29,10 @@ const PaletteGrowth = (() => {
     return {level: low, stage: stages.findLast(([level]) => level <= low)[1],
       earned: max ? span : xp - start, span, remaining: max ? 0 : threshold(low + 1) - xp, max};
   }
-  function project(doc) {
+  function project(doc, onPeak) {
     const kinds = new Map(doc.items.map(t => [t.id, t.kind]));
     const days = new Map(), occupied = new Set(), active = new Map(), awards = [];
-    let totalXP = 0, peakXP = 0;
+    let totalXP = 0, peakXP = 0, reportedLevel = 1;
     function dayState(day) {
       if (!days.has(day)) days.set(day, {xp: 0, registration: 0, quotes: 0, rare: null, visit: false});
       return days.get(day);
@@ -44,6 +44,10 @@ const PaletteGrowth = (() => {
       dayState(e.day).xp += xp;
       totalXP += xp;
       peakXP = Math.max(peakXP, totalXP);
+      if (onPeak && reportedLevel < rules.maxLevel && peakXP >= threshold(reportedLevel + 1)) {
+        reportedLevel = progress(peakXP).level;
+        onPeak(reportedLevel, e.day);
+      }
       return row;
     }
     for (const e of doc.events) {

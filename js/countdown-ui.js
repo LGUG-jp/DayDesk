@@ -161,6 +161,7 @@ function countdownControls({getDoc,commit,button}) {
       let saved;
       try { saved=C.save(getDoc(),id,spec); }
       catch(error) { err.textContent=error.message; (!spec.name?name:date).focus(); return; }
+      if(saved.iconId) PaletteBadges.fact(getDoc(),'icons',new Date(),saved.iconId);
       finish(true,saved.id);
     };
     if(id) actions.append(button('削除',()=>{

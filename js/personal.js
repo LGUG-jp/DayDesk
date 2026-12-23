@@ -8,6 +8,17 @@ const readCommittedGrowth = (() => {
   // Keep unacknowledged quote changes outside the document (including exports).
   // A normal store write publishes its candidate list and XP event together.
   let pendingQuote = null;
+  // Only the acknowledged projection can be displayed or notify. Non-event facts
+  // use immutable arrays so an unrelated settings write need not replay history.
+  let badgeState={earned:{},metrics:{}}, badgeTail, badgeFacts, quietThrough=0;
+  let savedNote='', pendingQuoteObservation=false, initialBadgeRender=true;
+  const seedEvidence=(target,now=new Date())=>PaletteBadges.seedFacts(target,now,ICONS.events.map(icon=>icon.id));
+  function adoptBadges(target) {
+    const projected=PaletteBadges.project(target);
+    badgeState={...projected,earned:target.badgeAwards||{}};
+    badgeTail=target.events.at(-1);badgeFacts=target.badgeFacts;savedNote=target.note;
+    badges.clear();
+  }
   let doc = D.empty(),
     db,
     rev = null,
@@ -104,7 +115,8 @@ const readCommittedGrowth = (() => {
       const replacesHistory = incomingReplacement || next.events.length < doc.events.length ||
         doc.events.some((event,i)=>event.id !== next.events[i]?.id);
       if(replacesHistory) { levelNotices.clear(); shownHints.clear(); viewedHints.clear(); retryShownHints=false; quoteView.reset(); }
-      doc=next; rev=record.revision;
+      doc=next; rev=record.revision;adoptBadges(doc);
+      if(seedEvidence(doc) || !doc.badgeAwards){quietThrough=revision+1;mark();}
       if(doc.settings.showGrowth === false) levelNotices.clear();
       else if(doc.settings.showGrowthHints === false) levelNotices.clearHints();
       growth.accept(record.json, publishedTail = next.events.at(-1), true);
@@ -142,8 +154,22 @@ const readCommittedGrowth = (() => {
   }
   dialog.addEventListener('close', refreshPeer);
   const journal = growthControls(growth.read, () => doc.settings.animations !== false);
+  const badges=badgeControls({read:()=>badgeState,enabled:()=>personal() && ready && readable && !corrupt,
+    motion:()=>doc.settings.animations!==false,blocked:()=>!!storageOp||!!failure||PaletteWelcome.isOpen()});
   const quoteView = quoteControls({
     read: () => doc, personal, ready: () => ready,
+    onDisplay: observed => {
+      if(observed!==doc || failure || !readable || pendingQuoteObservation || (doc.badgeFacts||[]).some(f=>f.kind==='quoteShown'))return;
+      const passive=initialBadgeRender || !!storageOp || peerRead;
+      pendingQuoteObservation=true;
+      queueMicrotask(()=>{
+        pendingQuoteObservation=false;
+        if(doc===observed && personal() && PaletteBadges.fact(doc,'quoteShown')){
+          if(passive || !doc.badgeAwards) quietThrough=revision+1;
+          mark();
+        }
+      });
+    },
     add: text => editQuote(draft => D.quoteAdd(draft,text)),
     remove: id => editQuote(draft => D.quoteDelete(draft,id)),
     back: () => { $('#guide').click(); $('#quote-settings')?.focus(); },
@@ -270,16 +296,33 @@ const readCommittedGrowth = (() => {
           const edit=pendingQuote;
           // Another save can already be in flight when the user clicks. Insert
           // the event at its original position even if later actions were queued.
-          const snapshot=edit ? {...doc,quotes:edit.quotes,events:doc.events.slice()} : doc;
+          const snapshot={...doc,...(edit?{quotes:edit.quotes,events:doc.events.slice()}:{})};
           if(edit) snapshot.events.splice(edit.index,0,edit.event);
           const tail=snapshot.events.at(-1), visible=snapshot.settings.showGrowth !== false;
           const newEvents = tail !== publishedTail ? snapshot.events.slice(publishedTail ? snapshot.events.indexOf(publishedTail) + 1 : 0) : [];
           const eligible = ready && personal() && !storageOp && visible && PaletteLevel.isLocalAward(newEvents);
           const projected = eligible ? PaletteGrowth.project(snapshot) : null;
           const effect = eligible ? PaletteLevel.plan(growth.read(), projected, snapshot) : null;
+          const previousFacts=doc.badgeFacts;
+          const noteChanged=snapshot.note!==savedNote;
+          if(noteChanged) PaletteBadges.fact(snapshot,'memo');
+          const changed=tail!==badgeTail || snapshot.badgeFacts!==badgeFacts || !snapshot.badgeAwards;
+          const nextBadges=changed ? PaletteBadges.project(snapshot) : badgeState;
+          const fresh=changed ? Object.keys(nextBadges.earned).filter(id=>!badgeState.earned[id]) : [];
+          const announce=personal() && ready && !storageOp && n>quietThrough;
+          snapshot.badgeAwards=nextBadges.earned;
           const json = JSON.stringify(snapshot), prefs = growthPrefs(doc.settings);
           const acknowledgedTips=doc.settings.introducedGrowthHints || [];
           rev = await S.write(db, rev, json);
+          if(noteChanged && snapshot.badgeFacts!==previousFacts) {
+            if(doc.badgeFacts===previousFacts) doc.badgeFacts=snapshot.badgeFacts;
+            else {
+              const f=snapshot.badgeFacts.findLast(f=>f.kind==='memo');
+              if(f)PaletteBadges.fact(doc,'memo',new Date(f.day+'T12:00:00'));
+            }
+          }
+          savedNote=snapshot.note;badgeTail=tail;badgeFacts=snapshot.badgeFacts;
+          badgeState=nextBadges;doc.badgeAwards=nextBadges.earned;
           if(edit) {
             doc.events.splice(edit.index,0,edit.event);
             doc.quotes=edit.quotes;edit.committed=true;pendingQuote=null;
@@ -289,7 +332,7 @@ const readCommittedGrowth = (() => {
           // Only forget acknowledged IDs represented in this exact snapshot.
           if(shownHints.size) for(const id of acknowledgedTips) shownHints.delete(id);
           feedback.settled(nextFeedback);
-          publish(nextFeedback, tail !== publishedTail || visible !== publishedVisible || prefs !== publishedGrowthPrefs);
+          publish(nextFeedback, changed || tail !== publishedTail || visible !== publishedVisible || prefs !== publishedGrowthPrefs);
           publishedTail = tail;
           publishedVisible = visible;
           publishedGrowthPrefs = prefs;
@@ -298,6 +341,8 @@ const readCommittedGrowth = (() => {
             if(doc.settings.showGrowthHints === false) effect.hint = null;
             try { levelNotices.enqueue(effect); } catch { levelNotices.clear(); }
           }
+          if(changed) badges.refresh();
+          if(announce) badges.notify(fresh);
           if(n===revision) finishMask();
         } catch (e) {
           if(n===metadataOnlyRevision && n===revision && !composingNote && !storageOp) {
@@ -364,7 +409,15 @@ const readCommittedGrowth = (() => {
     box.append(
       button('JSONを書き出す', () => {
         viewedHints.add('backup');
-        download(JSON.stringify(doc, null, 2));
+        // Preserve emergency export when IndexedDB is unavailable. A successful
+        // export and its permanent achievement travel in the same backup.
+        const copy={...doc};
+        if(ready && readable && !failure && !corrupt && PaletteBadges.fact(copy,'backup')){
+          copy.settings={...doc.settings,usedGrowthHints:[...new Set([...(doc.settings.usedGrowthHints||[]),...viewedHints])]};
+          copy.badgeAwards=PaletteBadges.project(copy).earned;
+          download(JSON.stringify(copy,null,2));
+          doc.badgeFacts=copy.badgeFacts;mark();
+        }else download(JSON.stringify(doc,null,2));
       }),
     );
     if (corrupt)
@@ -443,12 +496,13 @@ const readCommittedGrowth = (() => {
         D.visit(target, now);
         PaletteTasks.resume(target, now);
         PaletteRoutines.sync(target, now);
+        seedEvidence(target,now);target.badgeAwards=PaletteBadges.project(target).earned;
         const json = JSON.stringify(target);
         rev = await S.write(db, rev, json);
         growth.accept(json, publishedTail = target.events.at(-1), true);
         publishedVisible = target.settings.showGrowth !== false;
         publishedGrowthPrefs = growthPrefs(target.settings);
-        doc = target;
+        doc = target;adoptBadges(doc);
         viewedHints.clear();
         shownHints.clear();retryShownHints=false;
         rememberEvidence();
@@ -545,7 +599,7 @@ const readCommittedGrowth = (() => {
   }
   function render() {
     if (!personal()) return;
-    quoteView.sync();
+    quoteView.sync();badges.refresh();
     const now=new Date(), replay=D.replay(doc), {states}=replay,
       items=[...doc.items].sort(order), todayRows=PaletteHistory.project(doc,D.day(now),now,replay);
     hiddenItems = items
@@ -599,7 +653,7 @@ const readCommittedGrowth = (() => {
   }
   $('#mode').onchange = () => {
     feedback.clear();
-    levelNotices.clear();
+    levelNotices.clear();badges.clear();badges.refresh();
     if (personal()) render();
     else {
       if (composingNote) {
@@ -740,7 +794,7 @@ const readCommittedGrowth = (() => {
       if (record) {
         rev = record.revision;
         try {
-          doc = D.parse(record.json);
+          doc = D.parse(record.json);adoptBadges(doc);
           growth.accept(record.json, publishedTail = doc.events.at(-1), true);
           publishedVisible = doc.settings.showGrowth !== false;
           publishedGrowthPrefs = growthPrefs(doc.settings);
@@ -765,11 +819,18 @@ const readCommittedGrowth = (() => {
     }
     if(peerMaskEpoch) doc.settings.privateMode=true; // hide received while loading IndexedDB
     ready = true;
-    if (readable && !failure) updateDay();
+    if(readable && !failure) {
+      const needsBadgeMigration=seedEvidence(doc)||!doc.badgeAwards;
+      quietThrough=revision+1;
+      updateDay();
+      if(needsBadgeMigration && revision===saved) mark();
+      quietThrough=revision;
+    }
     render();
     status();
     document.querySelector('main').inert = false;
     document.querySelector('header').inert = false;
+    initialBadgeRender=false;
     PaletteWelcome.maybeAutoOpen();
   }
   function updateDay() {

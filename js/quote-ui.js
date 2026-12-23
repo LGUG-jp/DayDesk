@@ -1,6 +1,6 @@
 // The header and editor consume the committed candidate list. The form draft
 // lives only in this view controller, never in a saved quote or activity log.
-function quoteControls({read,add,remove,personal,ready,back}) {
+function quoteControls({read,add,remove,personal,ready,back,onDisplay}) {
   const D=PaletteData, daily=$('.daily'), message=$('#message'), sample=D.empty();
   let view=null,draft='',pending=false,confirmId=null;
   const current=()=>personal()&&ready()?read():null;
@@ -10,6 +10,7 @@ function quoteControls({read,add,remove,personal,ready,back}) {
   function button(label,fn,id){
     const b=element('button',label);b.type='button';if(id)b.id=id;b.onclick=fn;return b;
   }
+  let inspectedDoc, inspectedId;
   function header(now){
     const doc=personal()?current():sample;
     const record=doc?D.quoteFor(doc,now):null;
@@ -17,6 +18,10 @@ function quoteControls({read,add,remove,personal,ready,back}) {
     const value=record?.text||'';
     if(message.textContent!==value)message.textContent=value;
     if(record){if(message.title!==value)message.title=value;}else message.removeAttribute('title');
+    if(record && doc!==sample && (doc!==inspectedDoc || record.id!==inspectedId)) {
+      inspectedDoc=doc;inspectedId=record.id;
+      if(doc.events.some(e=>e.op==='quote-add' && e.target===record.id)) onDisplay?.(doc);
+    }
     return record;
   }
   function valid(entries){
