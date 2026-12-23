@@ -188,7 +188,8 @@ async function serve(req,res){
     // A legacy v1 from before #21 receives the ten defaults with no retroactive
     // add/delete history. Explicit emptiness and custom-only backups stay exact.
     const legacy=D.empty();delete legacy.quotes;D.visit(legacy,new Date(day2));
-    await restore(legacy);assert.equal(await total(),5);await settings();assert.equal(await rows().count(),10);await close();
+    await settings();await input().fill('復元前の未送信下書き');await close();
+    await restore(legacy);assert.equal(await total(),5);await settings();assert.equal(await input().inputValue(),'');assert.equal(await rows().count(),10);await close();
     await restore(emptyBackup);assert(await header().isHidden());
     await restore(recovered);const roundtrip=await backup();assert.deepEqual(roundtrip.quotes,recovered.quotes);assert.deepEqual(quoteEvents(roundtrip),quoteEvents(recovered));assert.equal(await total(),16);
     // Many candidates remain scrollable and individually removable without

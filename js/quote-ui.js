@@ -28,7 +28,7 @@ function quoteControls({read,add,remove,personal,ready,back}) {
     if(!owns())return;
     view.field.disabled=pending;
     view.count.textContent=count()+' / '+D.quoteLimit+'文字';
-    const error=valid(entries);view.validation.textContent=error;
+    const error=valid(entries);if(view.validation.textContent!==error)view.validation.textContent=error;
     view.field.setAttribute('aria-invalid',String(Boolean(error)));
     view.submit.disabled=pending||!text()||Boolean(error);
     view.back.disabled=pending;
@@ -44,8 +44,8 @@ function quoteControls({read,add,remove,personal,ready,back}) {
     const key=JSON.stringify([entries,selected?.id,confirmId,pending]);
     if(view.key===key)return;
     view.key=key;
-    const focused=document.activeElement, focusId=focused.closest?.('[data-quote-id]')?.dataset.quoteId;
-    const focusAction=focused.dataset.quoteAction, scroll=view.list.scrollTop;
+    const focused=document.activeElement, focusId=focused?.closest?.('[data-quote-id]')?.dataset.quoteId;
+    const focusAction=focused?.dataset?.quoteAction, scroll=view.list.scrollTop;
     view.total.textContent=entries.length+'件';view.empty.hidden=entries.length!==0;
     view.list.replaceChildren();
     for(const q of entries){
@@ -126,9 +126,13 @@ function quoteControls({read,add,remove,personal,ready,back}) {
     form.onsubmit=e=>{e.preventDefault();void perform('add');};
     dialog.scrollTop=0;sync();if(!pending)field.focus({preventScroll:true});
   }
+  function reset(){
+    draft='';confirmId=null;
+    if(owns()){view.field.value='';view.status.textContent='';sync();}
+  }
   dialog.addEventListener('close',()=>{
     if(dialog.open)return;
     if(view?.panel.isConnected)view.panel.remove();view=null;confirmId=null;
   });
-  return {sync,open};
+  return {sync,open,reset};
 }

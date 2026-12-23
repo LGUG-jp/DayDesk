@@ -103,7 +103,7 @@ const readCommittedGrowth = (() => {
       // our pending local notice; they never enqueue another one.
       const replacesHistory = incomingReplacement || next.events.length < doc.events.length ||
         doc.events.some((event,i)=>event.id !== next.events[i]?.id);
-      if(replacesHistory) { levelNotices.clear(); shownHints.clear(); viewedHints.clear(); retryShownHints=false; }
+      if(replacesHistory) { levelNotices.clear(); shownHints.clear(); viewedHints.clear(); retryShownHints=false; quoteView.reset(); }
       doc=next; rev=record.revision;
       if(doc.settings.showGrowth === false) levelNotices.clear();
       else if(doc.settings.showGrowthHints === false) levelNotices.clearHints();
@@ -453,6 +453,7 @@ const readCommittedGrowth = (() => {
         shownHints.clear();retryShownHints=false;
         rememberEvidence();
         levelNotices.clear();
+        quoteView.reset();
         feedback.load(doc); publish(feedback.checkpoint(), true, true);
         const hiddenDuringWrite=!doc.settings.privateMode && beforeWrite!==peerMaskEpoch;
         if(hiddenDuringWrite) doc.settings.privateMode=true;
