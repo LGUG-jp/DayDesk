@@ -21,7 +21,7 @@ const requests=[];
 let server, context, page, working;
 let url;
 const now=(d=day)=>new Date(d+'T10:00:00+09:00');
-const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png','.ico':'image/x-icon'};
+const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png','.webp':'image/webp','.ico':'image/x-icon'};
 async function serve(req,res){
   requests.push([req.method,req.url]);
   try{
@@ -83,6 +83,7 @@ async function launch(profile,entry,d=day,maskedBoot=false){
   await page.clock.install({time:new Date(now(d).getTime()-1000)});
   await page.clock.pauseAt(now(d));
   await page.goto(entry);await ready();
+  if(await page.locator('#welcome-dialog').count()) await page.locator('#welcome-start').click();
 }
 async function exportData(){
   await ready();await page.locator('#storage').click();

@@ -34,6 +34,7 @@ async function main() {
     await p.clock.pauseAt(now);
     await p.goto(root);
     await ready();
+    if (await p.locator('#welcome-dialog').count()) await p.locator('#welcome-start').click();
   }
   const count = async n => assert.equal(await p.locator('output').innerText(), String(n));
   const button = name => p.getByRole('button', { name, exact: true });

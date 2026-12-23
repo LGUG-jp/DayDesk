@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const allowed = Object.freeze(require('./package-inputs.json'));
-const excludedRuntime = new Set(['assets/completion/README.md']); // provenance/development notes; not an app dependency
+const excludedRuntime = new Set(['assets/completion/README.md','assets/welcome/README.md']); // provenance/development notes; not an app dependency
 const runtimeRoots = ['assets','css','js'];
 // A future root license/notice requires explicit manifest approval, never an
 // implicit extension-based copy (and never silent loss of its attribution).
@@ -155,6 +155,16 @@ function collectInputs(root) {
   equalSet(sceneIds,['normal','milestone3','milestone5','milestone10','gold','legend'],'完了演出6種類');
   must(new Set(scenePaths).size===scenePaths.length,'完了演出素材の重複');
   equalSet(scenePaths,allowed.filter(x=>x.startsWith('assets/completion/')),'完了演出素材11点');
+
+  const welcomeFile='js/welcome-model.js', welcomeSource=read(welcomeFile);
+  const welcomeTable=welcomeSource.match(/\bconst ASSETS\s*=\s*Object\.freeze\(\{([\s\S]*?)\}\s*\);/);
+  must(welcomeTable,'初回案内素材台帳が見つかりません');
+  const welcomeMotion=welcomeTable[1].match(/\bmotion\s*:\s*(['"])(assets\/welcome\/[a-zA-Z0-9-]+\.webp)\1/);
+  const welcomeStill=welcomeTable[1].match(/\bstill\s*:\s*(['"])(assets\/welcome\/[a-zA-Z0-9-]+\.webp)\1/);
+  must(welcomeMotion && welcomeStill,'初回案内の動画・静止画の指定が不足しています');
+  const welcomePaths=[reference(welcomeMotion[2],welcomeFile,'.'),reference(welcomeStill[2],welcomeFile,'.')];
+  must(new Set(welcomePaths).size===welcomePaths.length,'初回案内素材の重複');
+  equalSet(welcomePaths,allowed.filter(x=>x.startsWith('assets/welcome/')),'初回案内素材2点');
 
   // Current runtime convention: static asset strings are document-relative;
   // CommonJS test/module paths are file-relative. The browser QA independently

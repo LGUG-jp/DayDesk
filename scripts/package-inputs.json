@@ -102,9 +102,12 @@
   "assets/icons/weight-rock.png",
   "assets/icons/weight-rooster.png",
   "assets/taskpalette.png",
+  "assets/welcome/piyochiku-wave-still.webp",
+  "assets/welcome/piyochiku-wave.webp",
   "css/completion.css",
   "css/dashboard.css",
   "css/theme.css",
+  "css/welcome.css",
   "docs/holidays.md",
   "index.html",
   "js/completion-feedback.js",
@@ -126,5 +129,7 @@
   "js/routine-ui.js",
   "js/store.js",
   "js/task-model.js",
-  "js/task-ui.js"
+  "js/task-ui.js",
+  "js/welcome-model.js",
+  "js/welcome-ui.js"
 ]

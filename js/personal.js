@@ -80,7 +80,7 @@ const readCommittedGrowth = (() => {
   } catch { /* Reload still reads committed data if browser policy blocks the channel. */ }
   function canRefresh() {
     return ready && readable && !corrupt && !storageOp && !failure && !writing && !unsaved() &&
-      !composingNote && !dialog.open && !draggingRow;
+      !composingNote && !dialog.open && !PaletteWelcome.isOpen() && !draggingRow;
   }
   async function refreshPeer() {
     if (!peerChange || peerRead || !canRefresh()) return;
@@ -563,6 +563,13 @@ const readCommittedGrowth = (() => {
   });
   route($('#history'), 'onclick', history.open);
   notice.onclick = manage;
+  PaletteWelcome.init({
+    helpButton: $('#help'),
+    isBusy: () => !!storageOp,
+    hasBlockingOverlay: () => dialog.open,
+    getAfterAutoCloseFocus: () => (personal() ? $('#add input') : null),
+    onClose: refreshPeer,
+  });
   window.addEventListener('beforeunload', (e) => {
     if (unsaved() || storageOp) {
       e.preventDefault();
@@ -606,6 +613,7 @@ const readCommittedGrowth = (() => {
     status();
     document.querySelector('main').inert = false;
     document.querySelector('header').inert = false;
+    PaletteWelcome.maybeAutoOpen();
   }
   function updateDay() {
     const now = new Date(), day = D.day(now);

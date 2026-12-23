@@ -12,7 +12,7 @@ async function main(){
   let ctx;
   const start=()=>chromium.launchPersistentContext(profile,{executablePath:process.env.CHROMIUM_PATH || undefined,args:['--no-sandbox','--disable-dev-shm-usage'],offline:true});
   const ready=p=>p.waitForFunction(()=>!document.querySelector('main').inert && document.querySelector('#storage').textContent==='保存・復元');
-  async function open(){const p=await ctx.newPage();await p.goto(url);await ready(p);return p;}
+  async function open(){const p=await ctx.newPage();await p.goto(url);await ready(p);if(await p.locator('#welcome-dialog').count()) await p.locator('#welcome-start').click();return p;}
   async function delayNextWrite(p){
     await p.evaluate(()=>{
       const write=PaletteStore.write;

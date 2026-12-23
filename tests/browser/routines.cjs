@@ -43,6 +43,8 @@ async function main() {
     const click = (label) => p.getByRole('button', { name: label, exact: true }).click();
     const close = () => p.locator('dialog form[method=dialog] button').click();
     const get = (title) => p.getByLabel(title, { exact: true });
+    await stable();
+    if (await p.locator('#welcome-dialog').count()) await p.locator('#welcome-start').click();
 
     async function make(label, cycle, when) {
       await p.locator('#new-routine').click();

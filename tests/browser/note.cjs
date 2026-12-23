@@ -54,6 +54,7 @@ async function main() {
       await p.clock.pauseAt(new Date('2026-12-22T08:29:00+09:00'));
       await p.goto(root);
       await stable(p);
+      if (await p.locator('#welcome-dialog').count()) await p.locator('#welcome-start').click();
       const originalGeom = await geometry(p);
       const note = p.locator('.note textarea');
 
@@ -300,6 +301,7 @@ async function main() {
       await p2.waitForFunction(() =>
         !document.querySelector('main').inert &&
         document.querySelector('#storage').textContent === '未保存・対処');
+      if (await p2.locator('#welcome-dialog').count()) await p2.locator('#welcome-start').click();
       const n2 = p2.locator('.note textarea');
       const deniedText = '保存拒否中のメモ\n\nコピーして退避可能';
       await n2.fill(deniedText);

@@ -22,7 +22,9 @@ async function main(){
     await p.addInitScript(()=>{
       window.qaDraws=0; Math.random=()=>{window.qaDraws++;return 0.005;};
     });
-    await p.goto(url); await ready(p); return p;
+    await p.goto(url); await ready(p);
+    if(await p.locator('#welcome-dialog').count()) await p.locator('#welcome-start').click();
+    return p;
   }
   try {
     context=await chromium.launchPersistentContext(profile,{
