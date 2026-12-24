@@ -43,7 +43,9 @@ function completionFeedback(ui, enabled, personal) {
       // A second click can beat the first IndexedDB commit. If the first
       // draw won a rare scene, carry it into the coalesced durable result.
       const animation = result.animation || (result.rare && pending?.animation===result.rare ? result.rare : null);
-      pending={next:planned, animation, rowSnapshot:ui.capture(row)};
+      const shot = ui.capture(row);
+      const rowSnapshots = [...(pending?.rowSnapshots || []), ...(shot ? [shot] : [])];
+      pending={next:planned, animation, rowSnapshot:shot, rowSnapshots};
       // Keep an already committed scene until its successor is actually saved.
     },
     undo(doc) {
@@ -59,11 +61,13 @@ function completionFeedback(ui, enabled, personal) {
       if(next!==planned || !personal()) return;
       if(pending?.next===next && next.day===today()) {
         const effect=pending; pending=null;
-        ui.play(effect.animation,pose(),enabled(),{rowSnapshot:effect.rowSnapshot});
+        ui.play(effect.animation,pose(),enabled(),{rowSnapshot:effect.rowSnapshot,rowSnapshots:effect.rowSnapshots});
       } else {
         pending=null; ui.sync(pose(),enabled());
       }
     },
     clear, sync() { if(!syncDay()) ui.sync(pose(),enabled()); },
+    syncLayout() { ui.syncLayout?.(); },
+    clearListAccents(list) { ui.clearListAccents?.(list); },
   };
 }

@@ -175,7 +175,14 @@ async function main() {
     await button('追加').click();await ready();
     await row('架空のスキップ','routines').locator('.name').click();
     await button('今回はしない').click();await ready();await count(0);assert.equal(await draws(),0);
-    await complete('架空タスク 1',normalRoll,true);await count(1);await finish('normal');
+    const y1=(await row('架空タスク 1').boundingBox()).y, y2=(await row('架空タスク 2').boundingBox()).y;
+    await complete('架空タスク 1',normalRoll,true);await count(1);
+    await p.waitForSelector('.completion-ghost');
+    const g1=await p.locator('.completion-ghost').boundingBox(), y2During=(await row('架空タスク 2').boundingBox()).y;
+    assert(Math.abs(y2During-y2)<1,'following task must stay in place during completion fade');
+    assert(g1.y+g1.height<=y2During+1,'completion ghost must not overlap following task');
+    await finish('normal');
+    assert(Math.abs((await row('架空タスク 2').boundingBox()).y-y1)<1,'following task moves up after fade ends');
     await complete('架空タスク 2');await count(2);
     await complete('架空の朝当番');await count(3);await finish('milestone3');
     // All milestone thresholds, not just five, are single-use for the day.
@@ -185,8 +192,13 @@ async function main() {
     await complete('架空の朝当番',legendRoll);await ready();await count(3);
     assert.equal(await draws(),before3);
     assert.equal((await sceneEvents()).filter(x=>x.id==='milestone3').length,starts3);
-    await complete('架空タスク 3');await count(4);await complete('架空タスク 4');await count(5);
+    const y3=(await row('架空タスク 3').boundingBox()).y, y5=(await row('架空タスク 5').boundingBox()).y;
+    await complete('架空タスク 3');await count(4);await p.waitForSelector('.completion-ghost');
+    await complete('架空タスク 4');await count(5);
+    await p.waitForFunction(()=>document.querySelectorAll('.completion-ghost').length===2);
+    assert(Math.abs((await row('架空タスク 5').boundingBox()).y-y5)<1,'consecutive fades including milestone pose change keep following task in place');
     await finish('milestone5');
+    assert(Math.abs((await row('架空タスク 5').boundingBox()).y-y3)<1,'following task moves up after consecutive fades end');
     await undo('架空タスク 4',true);await count(4);assert.equal(await portrait().getAttribute('data-scene'),null);
     const before=await draws(), before5=(await sceneEvents()).filter(x=>x.id==='milestone5').length;
     await complete('架空タスク 4',legendRoll);await ready();await count(5);

@@ -575,13 +575,14 @@ const readCommittedGrowth = (() => {
     el[prop] = (e) => (personal() ? fn(e) : mock?.call(el, e));
   }
   const order = (a, b) => a.order - b.order || a.id.localeCompare(b.id);
-  const tasks = taskControls({getDoc: () => doc, commit: () => { rememberEvidence();mark();render(); }, button});
+  const tasks = taskControls({getDoc: () => doc, commit: () => { feedback.clearListAccents();rememberEvidence();mark();render(); }, button});
   const countdowns=countdownControls({getDoc:()=>doc,commit:()=>{rememberEvidence();mark();render();},button});
   const history=historyControls({getDoc:()=>doc,commit:()=>{rememberEvidence();feedback.undo(doc);PaletteRoutines.sync(doc);mark();render();},button});
   const activity=activityControls({getDoc:()=>doc,button,back:()=>{ $('#guide').click();$('#activity-open')?.focus(); }});
   let routineWakeAt=Infinity, wakeTimer;
   const routines=routineControls({getDoc:()=>doc,commit:(row)=>{
     if(row) feedback.complete(doc,doc.events.at(-1),row);
+    else feedback.clearListAccents();
     if(failure) feedback.clear();
     rememberEvidence();PaletteRoutines.sync(doc);mark();render();
   },button});
@@ -641,6 +642,7 @@ const readCommittedGrowth = (() => {
         (next?.querySelector('input') || $('#add input')).focus();
       };
     }
+    feedback.syncLayout();
     $('#hidden-list').textContent =
       '▸ 非表示リスト ' + hiddenItems.length + '件';
     const noteText = textareaValue(doc.note);
@@ -695,7 +697,11 @@ const readCommittedGrowth = (() => {
     input.focus();
   });
   route($('#new-routine'),'onclick',()=>routines.edit());
-  route($('#waiting'),'onclick',routines.toggle);
+  route($('#waiting'),'onclick',()=>{
+    // Toggling waiting routines rebuilds the active list and changes its viewport.
+    feedback.clearListAccents($('#routines'));
+    routines.toggle();
+  });
   function commitNote() {
     if (textareaValue(doc.note) !== note.value) {
       doc.note = note.value;

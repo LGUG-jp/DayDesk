@@ -9,6 +9,7 @@
   display:flex; align-items:center; gap:8px; border-radius:8px; position:absolute;
   color:var(--ink); animation:completion-row .70s ease-out forwards;
 }
+.completion-gap-closing { transition:margin-top .2s ease-out }
 .completion-check {
   background:#edf3d8; border:2px solid #66804a; border-radius:50%; width:21px;height:21px;
   display:grid; place-items:center; flex:none; position:relative;
@@ -38,4 +39,5 @@
 @media(prefers-reduced-motion:reduce) {
   .completion-ghost-frame {display:none}
   .completion-pulse,.completion-react .mascot-icon {animation:none}
+  .completion-gap-closing {transition:none}
 }
