@@ -23,7 +23,9 @@ function routineControls({ getDoc, commit, button }) {
   const active = () => R.list(getDoc()).active.map((x) => x.t);
   const live = (id) => getDoc().items.find((x) => x.kind === 'routine' && !x.deletedAt && x.id === id);
   const focus = (id, sel = '.task-grip') => {
-    const row = [...list.children].find((x) => x.dataset.itemId === id);
+    const row =
+      [...list.children].find((x) => x.dataset.itemId === id) ||
+      (waiting.hidden ? null : [...waiting.children].find((x) => x.dataset.itemId === id));
     (row?.querySelector(sel) || $('#new-routine')).focus();
   };
   const move = (id, pos) => {
@@ -197,15 +199,20 @@ function routineControls({ getDoc, commit, button }) {
         err.textContent = '名前と周期の設定を確認してください。';
         return;
       }
+      let targetId = id;
       if (old) {
         const t = live(id);
         if (!t || !R.editDocument(getDoc(), t, name.value, opts())) {
           dialog.close();
+          focus(id, '.name');
           return;
         }
-      } else R.add(getDoc(), name.value, opts());
+      } else {
+        targetId = R.add(getDoc(), name.value, opts()).id;
+      }
       dialog.close();
       commit();
+      focus(targetId, '.name');
     };
     if (old) {
       const actions = element('div', '', 'task-actions'),
@@ -220,9 +227,9 @@ function routineControls({ getDoc, commit, button }) {
       actions.append(
         act,
         button('削除…', () => {
-          const b = content('ルーチンを削除しますか？');
-          b.append(
-            element('p', live(id)?.name || old.name),
+          const b = content('ルーチンを削除しますか？'),
+            confirmActions = element('div', '', 'task-actions');
+          confirmActions.append(
             button('キャンセル', () => edit(id)),
             button('削除する', () => {
               const t = live(id);
@@ -234,6 +241,7 @@ function routineControls({ getDoc, commit, button }) {
               $('#new-routine').focus();
             }),
           );
+          b.append(element('p', live(id)?.name || old.name), confirmActions);
           b.querySelector('button').focus();
         }),
       );
@@ -256,7 +264,8 @@ function routineControls({ getDoc, commit, button }) {
       const grip = button('⠿', () => {
         const b = content('並び替え'),
           a = active(),
-          ix = a.findIndex((x) => x.id === t.id);
+          ix = a.findIndex((x) => x.id === t.id),
+          actions = element('div', '', 'task-actions');
         for (const [caption, delta] of [
           ['上へ', -1],
           ['下へ', 1],
@@ -266,8 +275,9 @@ function routineControls({ getDoc, commit, button }) {
             move(t.id, ix + delta);
           });
           btn.disabled = !a[ix + delta];
-          b.append(btn);
+          actions.append(btn);
         }
+        b.append(element('p', t.name, 'task-dialog-name'), actions);
       });
       grip.className = 'task-grip';
       grip.draggable = true;

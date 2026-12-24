@@ -106,6 +106,7 @@ const PaletteBadges = (() => {
     metrics.same=max(byRoutine.values());metrics.day=max(byDay.values());
     metrics.rainbow=max([...weightDays.values()].map(w=>w.filter(n=>n>0).length));
     // Reuse growth's actual historical balance, including cancellations, daily caps and rare rewards.
+    metrics.level=1;
     G.project(doc,(level,day)=>set('level',level,day));
     // Facts are appended in real operation order, not inferred from today's settings.
     for(const f of doc.badgeFacts||[]){

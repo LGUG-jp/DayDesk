@@ -125,8 +125,8 @@ function taskControls({getDoc, commit, button}) {
     }), button('削除…',()=>{
       const live=activeTask(id);
       if(!live){dialog.close();return;}
-      const confirm=contents('タスクを削除しますか？');
-      confirm.append(element('p',live.t.name),button('キャンセル',()=>{
+      const confirm=contents('タスクを削除しますか？'), confirmActions=element('div','','task-actions');
+      confirmActions.append(button('キャンセル',()=>{
         const current=activeTask(id);
         if(current) edit(current.t);
         else dialog.close();
@@ -135,6 +135,7 @@ function taskControls({getDoc, commit, button}) {
         if(!current){dialog.close();return;}
         PaletteTasks.remove(current.doc,current.t);finish(id);
       }));
+      confirm.append(element('p',live.t.name),confirmActions);
       confirm.querySelector('button').focus();
     }));
     box.append(form,actions);name.focus();
@@ -157,12 +158,12 @@ function taskControls({getDoc, commit, button}) {
     const weight=control('重さ：'+(weights[t.weight]||'未設定'),()=>choose(t,'weight'),'task-weight');
     weight.append(t.weight===null?'◇':weightIcon(t.weight));
     const grip=control('並び替え（上下キーでも移動）',()=>{
-      const box=contents('並び替え'), rows=PaletteTasks.active(getDoc()), pos=rows.findIndex(x=>x.id===t.id);
-      box.append(element('p',t.name,'task-dialog-name'));
+      const box=contents('並び替え'), rows=PaletteTasks.active(getDoc()), pos=rows.findIndex(x=>x.id===t.id), actions=element('div','','task-actions');
       for(const [label,delta] of [['上へ',-1],['下へ',1]]){
         const b=button(label,()=>{dialog.close();shift(t,delta);});
-        b.disabled=pos<0 || !rows[pos+delta];box.append(b);
+        b.disabled=pos<0 || !rows[pos+delta];actions.append(b);
       }
+      box.append(element('p',t.name,'task-dialog-name'),actions);
     },'task-grip');
     grip.textContent='⠿';grip.draggable=true;
     grip.onkeydown=e=>{

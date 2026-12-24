@@ -45,6 +45,9 @@ const now=new Date('2028-09-20T13:00:00+09:00');
     await panel.locator('[data-badge="001"]').focus();await p.keyboard.press('Enter');
     assert.match(await panel.locator('.badge-detail').innerText(),/たまごからこんにちは.*初起動/s);
     await panel.locator('#badge-back').click();assert.equal(await p.evaluate(()=>document.activeElement.dataset.badge),'001');
+    await panel.locator('[data-badge="076"]').click();
+    assert.match(await panel.locator('.badge-detail').innerText(),/現在の進捗：1 \/ 10/);
+    await panel.locator('#badge-back').click();
     await close(p);await add(p,'架空のタスク 1');
     await p.locator('.badge-toast').filter({hasText:'未来の仕事人'}).waitFor({state:'visible'});
     assert.match(await p.locator('.badge-toast').innerText(),/称号を獲得：未来の仕事人/);
@@ -52,6 +55,9 @@ const now=new Date('2028-09-20T13:00:00+09:00');
     await add(p,'架空のタスク 2');await add(p,'架空のタスク 3');
     await p.locator('#tasks .entry input[type=checkbox]').first().click();await ready(p);
     await open(p);assert.equal(await panel.locator('[data-badge="003"].earned').count(),1);await close(p);
+    // Whitespace-only memo must not unlock badge 006.
+    await p.locator('main textarea').fill('   ');await p.locator('main textarea').blur();await ready(p);
+    await open(p);assert.equal(await panel.locator('[data-badge="006"].earned').count(),0);await close(p);
     // Perform actual edits and exports, twice each on the same day.
     await p.locator('main textarea').fill('架空の付箋メモ');await ready(p);
     await p.locator('main textarea').fill('架空の付箋メモ追記');await ready(p);

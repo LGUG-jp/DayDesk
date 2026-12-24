@@ -263,6 +263,7 @@ async function main() {
     // Isolate display sample changes, then verify model and render restored.
     await p.locator('#guide').click();
     await p.locator('#mode').selectOption({label:'見本：標準（保存なし）'});
+    await close();
     await p.locator('#mode-exit').click();await ready();await count(1);await staticPose('legend');
     assert.deepEqual(await geometry(),dims);
     // A stale tab cannot commit its rare selection over a peer's generation.

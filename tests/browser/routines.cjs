@@ -116,7 +116,14 @@ async function main() {
     );
     assert.equal(new Set(colors).size, 5);
     await make('朝のチェック', 'daily', '08:30');
+    // Before 08:30 the new row is waiting; a collapsed list has no focusable row.
+    assert.deepEqual(errors, [], 'adding a future routine with waiting collapsed must not throw');
+    assert.equal(await p.evaluate(() => document.activeElement.id), 'new-routine');
     await p.locator('#waiting').click();
+    const waitingName = p.locator('#routine-waiting .name').filter({ hasText: '朝のチェック' });
+    await waitingName.click();
+    await click('保存'); // unchanged, still in the expanded waiting list
+    assert.equal(await waitingName.evaluate(el => el === document.activeElement), true);
     assert((await p.locator('#routine-waiting').innerText()).includes('08:30'));
     assert.deepEqual(await geometry(), original);
     await p.clock.fastForward(60000);
@@ -158,8 +165,14 @@ async function main() {
     await p.locator('#routines .name').filter({ hasText: '朝のチェック' }).click();
     await get('ルーチン名').fill('朝のチェック（変更）');
     await click('保存');
+    assert.equal(await p.evaluate(() => document.activeElement?.textContent), '朝のチェック（変更）');
+    await p.locator('#routines .entry').filter({ hasText: '朝のチェック（変更）' }).locator('.task-grip').click();
+    assert.equal(await p.locator('#contents .task-dialog-name').textContent(), '朝のチェック（変更）');
+    assert.ok(await p.locator('#contents .task-actions button').evaluateAll(([a, b]) => b.getBoundingClientRect().left - a.getBoundingClientRect().right > 0));
+    await close();
     await p.locator('#routines .name').filter({ hasText: '朝のチェック（変更）' }).click();
     await click('削除…');
+    assert.ok(await p.locator('#contents .task-actions button').evaluateAll(([a, b]) => b.getBoundingClientRect().left - a.getBoundingClientRect().right > 0));
     await click('キャンセル');
     assert.equal(await get('ルーチン名').inputValue(), '朝のチェック（変更）');
     await close();

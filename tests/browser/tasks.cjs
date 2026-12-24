@@ -107,7 +107,11 @@ async function run(ctx) {
   assert.equal(await counts(), 1);
   await row.locator('.name').click();
   await p.getByRole('button', { name: '削除…' }).click();
+  assert.ok(await p.locator('#contents .task-actions button').evaluateAll(([a, b]) => b.getBoundingClientRect().left - a.getBoundingClientRect().right > 0));
   await p.getByRole('button', { name: 'キャンセル' }).click();
+  await close();
+  await row.locator('.task-grip').click();
+  assert.ok(await p.locator('#contents .task-actions button').evaluateAll(([a, b]) => b.getBoundingClientRect().left - a.getBoundingClientRect().right > 0));
   await close();
   assert.equal(await counts(), 1);
   for (let i = 0; i < 9; i++) await add('予定' + i);
