@@ -48,9 +48,9 @@ dialog { width:min(540px,90vw); max-height:80dvh; color:inherit; background:var(
 dialog .line { position:sticky; top:0; z-index:1; padding:14px 0; background:var(--paper) }
 /* Keep the header outside the form scrollport: native validation and Tab
    must reveal fields even when the long illustration gallery is open. */
-dialog[open]:has(.plan-form) { display:flex; flex-direction:column; overflow:hidden }
-dialog:has(.plan-form) > .line { flex:none }
-dialog:has(.plan-form) > #contents { overflow:auto; margin-inline:-6px; padding:6px }
+dialog[open]:has(.plan-form, .settings-panel) { display:flex; flex-direction:column; overflow:hidden }
+dialog:has(.plan-form, .settings-panel) > .line { flex:none }
+dialog:has(.plan-form, .settings-panel) > #contents { overflow:auto; margin-inline:-6px; padding:6px }
 dialog .line .dialog-action { margin-left:auto }
 dialog .line .dialog-action + form { margin-left:0 }
 .plan-submit { background:var(--olive); color:#fff; font-weight:bold }
@@ -276,7 +276,8 @@ button.settings-link:focus-visible {outline-offset:-3px}
 .settings-chevron {font-size:1.2rem;font-weight:700;color:var(--olive);flex:none;line-height:1}
 .settings-subrow {background:rgba(216,211,173,.16)}
 .settings-subrow .settings-row-body {padding-left:10px;border-left:2px solid var(--line)}
-.settings-subrow.is-dim {opacity:.68}
+/* This dependent option is still editable: mute its surface, not its text or control. */
+.settings-subrow.is-dim {background:#f1f0e8}
 #contents .settings-toggle {
   appearance:none;
   position:relative;
@@ -285,7 +286,7 @@ button.settings-link:focus-visible {outline-offset:-3px}
   height:24px;
   margin:0;
   padding:0;
-  border:1.5px solid #9da085;
+  border:1.5px solid var(--olive);
   border-radius:999px;
   background:#d5d2be;
   transition:background .15s ease, border-color .15s ease;

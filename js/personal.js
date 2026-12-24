@@ -869,7 +869,7 @@ const readCommittedGrowth = (() => {
     const panel = element('div', '', 'settings-panel');
     panel.append(
       settingsSection('見た目と演出', [
-        settingsRow('重さアイコンのテーマ', '重さの値は変えず、絵柄だけ切り替え', s, { descId: 'settings-theme-desc' }),
+        settingsRow('重さのテーマ', '重さの値は変えず、アイコンの絵柄だけ切り替え', s, { descId: 'settings-theme-desc' }),
         settingsRow('達成演出を表示する', 'タスク完了時のぴよちくアニメーション', motion, { descId: 'settings-motion-desc' }),
         settingsRow('成長記録・レベルを表示する', '経験値バーと成長記録ボタンを表示', toggle, { descId: 'settings-growth-desc' }),
         hintRow,

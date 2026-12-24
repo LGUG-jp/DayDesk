@@ -316,7 +316,7 @@ $('#guide').onclick = () => {
   panel.append(
     notice,
     settingsSection('見た目',[
-      settingsRow('重さアイコンのテーマ','重さの値は変えず、絵柄だけ切り替え',select,{descId:'settings-theme-desc'}),
+      settingsRow('重さのテーマ','重さの値は変えず、アイコンの絵柄だけ切り替え',select,{descId:'settings-theme-desc'}),
     ]),
     settingsSection('表示データ',[modeRow()]),
   );
