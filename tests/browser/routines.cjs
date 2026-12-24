@@ -53,19 +53,99 @@ async function main() {
       assert.equal(await get('出現時刻').isVisible(), cycle === 'daily');
       if (cycle === 'daily' && when) await get('出現時刻').fill(when);
       if (cycle === 'weekly') {
-        await click('追加');
+        await click('このルーチンを追加');
         assert(await p.locator('dialog').isVisible());
         await get('火').check();
         await get('金').check();
       }
       if (['annual', 'semiannual', 'quarterly'].includes(cycle)) {
-        await get('起点月・指定月').selectOption('12');
+        const selects = p.locator('.routine-editor .routine-select-row:not([hidden]) select');
+        async function assertAligned() {
+          const rects = await selects.evaluateAll(els => els.map(el => {
+            const {left, right} = el.getBoundingClientRect();
+            return [left, right];
+          }));
+          assert.equal(rects.length, 3);
+          assert(rects.every(([l, r]) => Math.abs(l - rects[0][0]) <= 1 && Math.abs(r - rects[0][1]) <= 1),
+            'routine selects should align on both edges');
+        }
+        await assertAligned();
+        if (cycle === 'annual') {
+          const originalViewport = p.viewportSize();
+          try {
+            await p.setViewportSize({width: 320, height: 568});
+            await assertAligned();
+            const [available, needed] = await get('休日の場合').evaluate(el => {
+              const available = el.getBoundingClientRect().width;
+              // The native max-content width includes the longest option, padding and arrow.
+              const probe = el.cloneNode(true);
+              probe.style.cssText = 'position:absolute;visibility:hidden;width:max-content';
+              el.after(probe);
+              const needed = probe.getBoundingClientRect().width;
+              probe.remove();
+              return [available, needed];
+            });
+            assert(available + 1 >= needed, `holiday select must show the whole label: ${available} < ${needed}px`);
+          } finally {
+            await p.setViewportSize(originalViewport);
+          }
+        }
+        await get('指定月').selectOption('12');
       }
       if (['annual', 'semiannual', 'quarterly', 'monthly'].includes(cycle)) {
-        assert.equal(await p.locator('.routine-day-grid button').count(), 32);
-        await p.getByRole('group', { name: '指定日', exact: true }).getByRole('button', { name: '22日', exact: true }).click();
+        const dateGroup = p.locator('.routine-day-picker');
+        const dateButtons = dateGroup.locator('button');
+        const dayButton = value => dateGroup.locator('button[data-value="' + value + '"]');
+        assert.equal(await dateButtons.count(), 32);
+        if (cycle === 'annual') {
+          const viewport = p.viewportSize();
+          try {
+            await p.setViewportSize({width:320, height:450});
+            await p.emulateMedia({forcedColors:'active'});
+            await dayButton('last').click();
+            assert.equal(await dateButtons.evaluateAll(es => es.filter(el=>el.tabIndex===0).length), 1, 'only the chosen day is in the Tab sequence');
+            const radio = p.getByRole('radiogroup', {name:'指定日', exact:true});
+            assert.equal(await radio.getByRole('radio', {checked:true}).count(), 1);
+            await get('指定月').focus();
+            const focused = () => p.evaluate(() => document.activeElement.dataset.value);
+            await p.keyboard.press('Tab');
+            assert.equal(await focused(), 'last', 'Tab enters on selected day, not the first unselected day');
+            await p.keyboard.press('ArrowUp');
+            assert.equal(await focused(), '25');
+            await p.keyboard.press('ArrowDown');
+            assert.equal(await focused(), 'last', 'the last four columns share the 月末 choice');
+            await p.keyboard.press('Home');
+            assert.equal(await focused(), '1');
+            assert.equal(await dayButton('1').evaluate(el => {
+              const r = el.getBoundingClientRect(), h = document.querySelector('dialog > .line').getBoundingClientRect();
+              return r.top >= h.bottom;
+            }), true, 'Home must reveal the first row below the sticky heading');
+            await p.keyboard.press('ArrowRight');
+            assert.equal(await focused(), '2');
+            await p.keyboard.press('Space');
+            await p.keyboard.press('End');
+            await p.keyboard.press('Enter');
+            assert.equal(await radio.getByRole('radio', {name:'月末', checked:true}).count(), 1);
+            assert.equal(await p.locator('dialog').isVisible(), true, 'Enter selects a date without submitting');
+            assert.equal(await dayButton('last').evaluate(el => {
+              const r = el.getBoundingClientRect(), h = document.querySelector('dialog > .line').getBoundingClientRect();
+              return r.top >= h.bottom;
+            }), true, 'keyboard selection must not be under sticky heading');
+            const [chosen, unchosen] = await dateButtons.evaluateAll(es => {
+              const visual = e => { const s = getComputedStyle(e); return [s.color, s.backgroundColor, s.borderColor, s.fontWeight]; };
+              return [visual(es.find(e=>e.dataset.value==='last')), visual(es[0])];
+            });
+            assert.notDeepEqual(chosen, unchosen, 'selected day stays distinguishable in forced colors');
+            await p.keyboard.press('Tab');
+            assert.equal(await get('休日の場合').evaluate(el=>document.activeElement===el), true, 'Tab must leave the date picker in one keystroke');
+          } finally {
+            await p.emulateMedia({forcedColors:'none'});
+            await p.setViewportSize(viewport);
+          }
+        }
+        await p.getByRole('radiogroup', { name: '指定日', exact: true }).getByRole('radio', { name: '22日', exact: true }).click();
       }
-      await click('追加');
+      await click('このルーチンを追加');
       await stable();
       assert.equal(await p.locator('dialog').isVisible(), false);
     }
@@ -213,7 +293,7 @@ async function main() {
     });
     await p.locator('#new-routine').click();
     await get('ルーチン名').fill('未保存の架空ルーチン');
-    await click('追加');
+    await click('このルーチンを追加');
     await p.getByText('未保存・対処', { exact: true }).waitFor();
     assert((await names()).includes('未保存の架空ルーチン'));
     assert.equal((await backup()).items.length, before.items.length + 1);
@@ -236,9 +316,9 @@ async function main() {
     await p.locator('#new-routine').click();
     await get('ルーチン名').fill(item);
     await get('周期').selectOption('annual');
-    await get('起点月・指定月').selectOption('4');
-    await p.getByRole('group', { name: '指定日', exact: true }).getByRole('button', { name: '1日', exact: true }).click();
-    await click('追加');
+    await get('指定月').selectOption('4');
+    await p.getByRole('radiogroup', { name: '指定日', exact: true }).getByRole('radio', { name: '1日', exact: true }).click();
+    await click('このルーチンを追加');
     await stable();
     if (await p.locator('#waiting').getAttribute('aria-expanded') !== 'true') {
       await p.locator('#waiting').click();

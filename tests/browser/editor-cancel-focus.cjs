@@ -44,7 +44,7 @@ async function withPage(run) {
     }
     async function addRoutine(name, time = '00:00') {
       await p.locator('#new-routine').click(); await field('ルーチン名').fill(name);
-      await field('出現時刻').fill(time); await click('追加'); await stable();
+      await field('出現時刻').fill(time); await click('このルーチンを追加'); await stable();
     }
     await run({ p, modal, field, click, close, saved, stable, addTask, addRoutine });
     assert.deepEqual(errors, [], 'no uncaught browser errors');
@@ -86,10 +86,10 @@ test('#66 routine deletion cancel retains schedule and holiday draft without wri
   const id = await row.getAttribute('data-item-id');
   const before = await saved(); await row.locator('.name').click();
   await field('ルーチン名').fill('架空の月末ルーチン');
-  await field('周期').selectOption('monthly'); await p.getByRole('group', { name: '指定日', exact: true }).getByRole('button', { name: '月末', exact: true }).click();
+  await field('周期').selectOption('monthly'); await p.getByRole('radiogroup', { name: '指定日', exact: true }).getByRole('radio', { name: '月末', exact: true }).click();
   await field('休日の場合').selectOption('after'); await field('土日').uncheck();
   const draft = async () => [await field('ルーチン名').inputValue(), await field('周期').inputValue(),
-    await p.locator('.routine-day-grid button[aria-pressed=true]').getAttribute('data-value'), await field('休日の場合').inputValue(), await field('土日').isChecked(),
+    await p.locator('.routine-day-grid button[aria-checked=true]').getAttribute('data-value'), await field('休日の場合').inputValue(), await field('土日').isChecked(),
     await field('祝日').isChecked(), await p.locator('.routine-editor .preview').innerText()];
   const expected = await draft();
   assert.deepEqual(expected.slice(0, 6), ['架空の月末ルーチン', 'monthly', 'last', 'after', false, true]);

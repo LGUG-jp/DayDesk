@@ -67,7 +67,7 @@ async function main() {
     await p.getByLabel('ルーチン名', { exact: true }).fill(name);
     await p.getByLabel('周期', { exact: true }).selectOption('daily');
     await p.getByLabel('出現時刻', { exact: true }).fill(time);
-    await button('追加').click();
+    await button('このルーチンを追加').click();
     await ready();
   }
   async function backup() {

@@ -185,10 +185,53 @@ function syncModeControls() {
   $('#mode-exit').hidden = next === 'personal';
   if (dialog.open && !dialog.contains(modeSelect)) dialog.close();
 }
+function settingsSection(heading, rows) {
+  const section = element('section', '', 'settings-section');
+  const group = element('div', '', 'settings-group');
+  group.append(...rows);
+  section.append(element('h3', heading, 'settings-heading'), group);
+  return section;
+}
+function settingsRow(title, desc, control, { sub = false, descId = '' } = {}) {
+  const row = element('label', '', sub ? 'settings-row settings-subrow' : 'settings-row');
+  const body = element('span', '', 'settings-row-body');
+  body.append(element('span', title, 'settings-row-title'));
+  if (desc) {
+    const note = element('span', desc, 'settings-row-desc');
+    if (descId) {
+      note.id = descId;
+      control.setAttribute('aria-describedby', descId);
+    }
+    body.append(note);
+  }
+  row.append(body, control);
+  return row;
+}
+function settingsLinkRow(id, title, desc, fn) {
+  const btn = element('button', '', 'settings-row settings-link');
+  btn.type = 'button';
+  if (id) btn.id = id;
+  btn.setAttribute('aria-label', title);
+  btn.onclick = fn;
+  const body = element('span', '', 'settings-row-body');
+  body.append(element('span', title, 'settings-row-title'));
+  if (desc) {
+    const note = element('span', desc, 'settings-row-desc');
+    if (id) {
+      note.id = id + '-desc';
+      btn.setAttribute('aria-describedby', note.id);
+    }
+    body.append(note);
+  }
+  const chevron = element('span', '›', 'settings-chevron');
+  chevron.setAttribute('aria-hidden', 'true');
+  btn.append(body, chevron);
+  return btn;
+}
 function modeRow() {
-  const label = element('label', '表示データ ', 'display-option');
-  label.append(modeSelect);
-  return label;
+  return settingsRow('表示データ', '見本切替（見本は保存されません）', modeSelect, {
+    descId: 'settings-mode-desc',
+  });
 }
 $('#mode-exit').onclick = () => {
   modeSelect.value = 'personal';
@@ -258,14 +301,26 @@ $('#history').onclick = () => show('今日の完了',historyItems);
 $('#hidden-list').onclick = () => show('非表示リスト',hiddenItems);
 $('#waiting').onclick = () => show('待機中',waitingItems);
 $('#guide').onclick = () => {
-  show('表示設定',['見本モードでは入力内容は保存されません。','自分のデータに戻るには「自分のデータ」を選ぶか、右上の「見本表示中（戻る）」を押してください。']);
-  const label = element('label','重さアイコンのテーマ ','display-option');
+  show('表示設定',[]);
+  const panel = element('div','','settings-panel');
+  const notice = element(
+    'p',
+    '見本モードでは入力内容は保存されません。自分のデータに戻るには「表示データ」で「自分のデータ」を選ぶか、右上の「見本表示中（戻る）」を押してください。',
+    'settings-notice',
+  );
   const select = document.createElement('select');
+  select.setAttribute('aria-label','重さのテーマ');
   ['スタンダード','ぴよちく'].forEach(name => select.append(element('option',name)));
   select.selectedIndex = weightTheme;
   select.onchange = () => { weightTheme = select.selectedIndex; refreshWeights(); };
-  label.append(select);
-  $('#contents').append(label, modeRow());
+  panel.append(
+    notice,
+    settingsSection('見た目',[
+      settingsRow('重さのテーマ','重さの値は変えず、アイコンの絵柄だけ切り替え',select,{descId:'settings-theme-desc'}),
+    ]),
+    settingsSection('表示データ',[modeRow()]),
+  );
+  $('#contents').replaceChildren(panel);
 };
 syncModeControls();
 if (modeSelect.value !== 'personal') reset();

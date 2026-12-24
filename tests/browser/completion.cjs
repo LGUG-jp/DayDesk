@@ -167,12 +167,12 @@ async function main() {
     await p.getByLabel('ルーチン名',{exact:true}).fill('架空の朝当番');
     await p.getByLabel('周期',{exact:true}).selectOption('daily');
     await p.getByLabel('出現時刻',{exact:true}).fill('00:00');
-    await button('追加').click();await ready();
+    await button('このルーチンを追加').click();await ready();
     await p.locator('#new-routine').click();
     await p.getByLabel('ルーチン名',{exact:true}).fill('架空のスキップ');
     await p.getByLabel('周期',{exact:true}).selectOption('daily');
     await p.getByLabel('出現時刻',{exact:true}).fill('00:00');
-    await button('追加').click();await ready();
+    await button('このルーチンを追加').click();await ready();
     await row('架空のスキップ','routines').locator('.name').click();
     await button('今回はしない').click();await ready();await count(0);assert.equal(await draws(),0);
     const y1=(await row('架空タスク 1').boundingBox()).y, y2=(await row('架空タスク 2').boundingBox()).y;

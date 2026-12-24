@@ -63,15 +63,15 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
       form = element('form', '', 'routine-editor');
     form.noValidate = true;
     box.append(form);
-    function field(title, input) {
-      const label = element('label', title);
+    function field(title, input, cls = '') {
+      const label = element('label', title, cls);
       input.setAttribute('aria-label', title);
       label.append(input);
       form.append(label);
       return input;
     }
     function select(title, opts, value) {
-      const s = field(title, document.createElement('select'));
+      const s = field(title, document.createElement('select'), 'routine-select-row');
       for (const [val, text] of opts) {
         const o = element('option', text);
         o.value = String(val);
@@ -117,31 +117,76 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
       initial.weekdays,
     );
     const month = select(
-      '起点月・指定月',
+      '指定月',
       Array.from({ length: 12 }, (_, i) => [i + 1, i + 1 + '月']),
       initial.month,
     );
     let selectedMonthDay = String(initial.monthDay);
     const dom = element('fieldset', '', 'routine-day-picker');
-    dom.append(element('legend', '指定日'));
+    dom.setAttribute('role', 'radiogroup');
+    const dayLegend = element('legend', '指定日');
+    dayLegend.id = 'routine-day-label';
+    dom.setAttribute('aria-labelledby', dayLegend.id);
+    dom.append(dayLegend);
     const domGrid = element('div', '', 'routine-day-grid');
     const domOptions = [
       ...Array.from({ length: 31 }, (_, i) => [String(i + 1), String(i + 1), i + 1 + '日']),
       ['last', '月末', '月末'],
     ];
+    const dayButtons = [];
+    function chooseDay(val) {
+      if (selectedMonthDay === val) return;
+      selectedMonthDay = val;
+      for (const x of dayButtons) {
+        const checked = x.dataset.value === val;
+        x.setAttribute('aria-checked', String(checked));
+        x.tabIndex = checked ? 0 : -1;
+      }
+      update();
+    }
     for (const [val, text, aria] of domOptions) {
-      const b = button(text, () => {
-        if (selectedMonthDay === val) return;
-        selectedMonthDay = val;
-        domGrid.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.value === val)));
-        update();
-      });
+      const b = button(text, () => chooseDay(val));
       b.dataset.value = val;
+      b.setAttribute('role', 'radio');
       b.setAttribute('aria-label', aria);
-      b.setAttribute('aria-pressed', String(selectedMonthDay === val));
+      b.setAttribute('aria-checked', String(selectedMonthDay === val));
+      b.tabIndex = selectedMonthDay === val ? 0 : -1;
       if (val === 'last') b.className = 'routine-day-last';
+      dayButtons.push(b);
       domGrid.append(b);
     }
+    // The dialog's heading is sticky: native focus scrolling alone can hide
+    // the first rows of the date grid underneath it.
+    function revealDay(b) {
+      const rect = b.getBoundingClientRect();
+      const top = dialog.querySelector('.line').getBoundingClientRect().bottom + 6;
+      const bottom = dialog.getBoundingClientRect().bottom - 6;
+      if (rect.top < top) dialog.scrollTop -= top - rect.top;
+      else if (rect.bottom > bottom) dialog.scrollTop += rect.bottom - bottom;
+    }
+    domGrid.onfocusin = (e) => {
+      if (dayButtons.includes(e.target)) revealDay(e.target);
+    };
+    domGrid.onkeydown = (e) => {
+      const index = dayButtons.indexOf(e.target);
+      if (index < 0 || e.altKey || e.ctrlKey || e.metaKey) return;
+      let next;
+      // Arrow keys follow the visual seven-column grid. 月末 occupies columns 4–7.
+      const row = Math.floor(index / 7), col = index % 7;
+      switch (e.key) {
+        case 'ArrowLeft': next = (index + 31) % 32; break;
+        case 'ArrowRight': next = (index + 1) % 32; break;
+        case 'ArrowUp': next = Math.min(31, ((row + 4) % 5) * 7 + col); break;
+        case 'ArrowDown': next = Math.min(31, ((row + 1) % 5) * 7 + col); break;
+        case 'Home': next = 0; break;
+        case 'End': next = 31; break;
+        default: return;
+      }
+      e.preventDefault();
+      chooseDay(dayButtons[next].dataset.value);
+      dayButtons[next].focus({preventScroll:true});
+      revealDay(dayButtons[next]);
+    };
     dom.append(domGrid);
     form.append(dom);
     const mode = select('休日の場合', Object.entries(modeLabels), initial.holidayMode);
@@ -157,7 +202,7 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
     preview.setAttribute('aria-live', 'polite');
     const err = element('span', '', 'task-error');
     err.setAttribute('role', 'alert');
-    const save = element('button', old ? '保存' : '追加');
+    const save = element('button', old ? '保存' : 'このルーチンを追加');
     save.type = 'submit';
     form.append(preview, err, save);
     const opts = () => ({
