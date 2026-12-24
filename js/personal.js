@@ -4,7 +4,7 @@ const readCommittedGrowth = (() => {
   const D = PaletteData,
     S = PaletteStore,
     growth = PaletteGrowth.committed();
-  const personal = () => $('#mode').value === 'personal';
+  const personal = () => modeSelect.value === 'personal';
   // Keep unacknowledged quote changes outside the document (including exports).
   // A normal store write publishes its candidate list and XP event together.
   let pendingQuote = null;
@@ -653,7 +653,8 @@ const readCommittedGrowth = (() => {
     activity.refresh(replay,now);
     countdowns.render();
   }
-  $('#mode').onchange = () => {
+  modeSelect.onchange = () => {
+    syncModeControls();
     feedback.clear();
     levelNotices.clear();badges.clear();badges.refresh();
     if (personal()) render();
@@ -772,7 +773,7 @@ const readCommittedGrowth = (() => {
     quoteButton.id='quote-settings';
     const activityButton=button('活動記録',activity.open);activityButton.id='activity-open';
     const actions=element('div','','settings-actions');actions.append(quoteButton,activityButton);
-    $('#contents').append(s,label,growthLabel,hintLabel,actions,info);
+    $('#contents').append(s,label,growthLabel,hintLabel,modeRow(),actions,info);
   });
   route($('#history'), 'onclick', () => {viewedHints.add('history');history.open();});
   notice.onclick = manage;

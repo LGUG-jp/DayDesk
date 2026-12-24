@@ -104,7 +104,7 @@ summary::before { content: "▸" }
 details[open] summary::before { content: "▾" }
 .note { background: linear-gradient(155deg,#fff9cb,var(--sticky)); border-color: #c6ae4c }
 .note textarea {
-  background: repeating-linear-gradient(transparent 0 35px,#dcca794f 35px 36px);
+  background: linear-gradient(to bottom,transparent calc(100% - 1.5px),#dcca794f calc(100% - 1.5px)) 0 0/100% 36px repeat-y;
   line-height: 36px;
   border: 0;
   width: 100%;

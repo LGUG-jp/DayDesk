@@ -37,7 +37,7 @@ async function serve(req,res){
   const total=()=>p.evaluate(()=>readCommittedGrowth().totalXP);
   const geometry=()=>p.evaluate(()=>{
     const coords=e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height];};
-    return {header:coords(document.querySelector('header')),items:['#date','#clock','#mode','#growth-open','#storage','#help','#guide'].map(s=>coords(document.querySelector(s))),
+    return {header:coords(document.querySelector('header')),items:['#date','#clock','#growth-open','#storage','#help','#guide'].map(s=>coords(document.querySelector(s))),
       panels:[...document.querySelectorAll('main .panel')].map(coords),width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight};
   });
   async function launch(){
