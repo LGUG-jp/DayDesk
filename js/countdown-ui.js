@@ -10,6 +10,7 @@ function countdownControls({getDoc,commit,button}) {
   const owns=()=>body().firstElementChild?.hasAttribute('data-countdown-view');
   function clearDialog() {
     if(!owns()) return;
+    dialog.querySelectorAll('.line .dialog-action').forEach(node=>node.remove());
     body().replaceChildren();
     $('#title').textContent='';
   }
@@ -75,7 +76,7 @@ function countdownControls({getDoc,commit,button}) {
     const initial=id===null?null:C.live(getDoc(),id);
     if(id!==null&&!initial) return;
     const panel=view(id?'予定の編集':'予定を追加','edit');
-    const form=element('form','','plan-form'); panel.append(form);
+    const form=element('form','','plan-form'); form.id='plan-form'; panel.append(form);
     const field=(label,type,value)=>{
       const wrap=element('label',label), input=document.createElement('input');
       input.type=type; input.value=value; input.required=true;
@@ -132,8 +133,9 @@ function countdownControls({getDoc,commit,button}) {
       };
     };
     const err=element('p','','task-error'); err.setAttribute('role','alert');
-    const actions=element('div','','task-actions'), save=element('button',id?'保存':'追加');
-    save.type='submit'; actions.append(save);
+    const save=element('button',id?'保存':'予定を追加','dialog-action plan-submit');
+    save.type='submit'; save.setAttribute('form','plan-form');
+    dialog.querySelector('.line form[method="dialog"]').before(save);
     const current=()=> !hidden() && form.isConnected && (!id || C.live(getDoc(),id));
     function finish(changed,focusId=id) {
       if(!fromList) dialog.close();
@@ -164,10 +166,14 @@ function countdownControls({getDoc,commit,button}) {
       if(saved.iconId) PaletteBadges.fact(getDoc(),'icons',new Date(),saved.iconId);
       finish(true,saved.id);
     };
-    if(id) actions.append(button('削除',()=>{
-      if(current() && window.confirm('この予定を削除しますか？')) finish(C.remove(getDoc(),id));
-    }));
-    form.append(err,actions);
+    name.parentElement.after(err);
+    if(id) {
+      const actions=element('div','','task-actions');
+      actions.append(button('削除',()=>{
+        if(current() && window.confirm('この予定を削除しますか？')) finish(C.remove(getDoc(),id));
+      }));
+      form.append(actions);
+    }
     name.focus();
   }
   function leave() {

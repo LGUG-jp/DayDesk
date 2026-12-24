@@ -63,6 +63,7 @@ function refreshWeights() {
 }
 $('.portrait').append(iconImage(ICONS.mascot,'mascot-icon'));
 function show(title, lines) {
+  dialog.querySelectorAll('.line .dialog-action').forEach(node => node.remove());
   $('#title').textContent = title;
   $('#contents').textContent = lines.join('\n') || '該当する項目はありません。';
   if (!dialog.open) dialog.showModal();

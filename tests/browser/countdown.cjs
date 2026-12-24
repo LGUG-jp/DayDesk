@@ -45,7 +45,32 @@ async function main(){
     assert.deepEqual(await titles(p),[]);
     for(let i=0;i<6;i++) {
       await p.locator('#new-countdown').click();
-      await p.getByLabel('予定名',{exact:true}).fill(fixture[i]);
+      const name=p.getByLabel('予定名',{exact:true});
+      if(i===0) {
+        // A pinned submit button stays reachable at the end of the gallery.
+        // Both the invalid input and its explanation must also be visible.
+        const pick=p.locator('.plan-form summary'), last=p.locator('.plan-form .icon-choice').last();
+        const add=btn(p.locator('dialog'),'予定を追加');
+        const unobscured=el=>{
+          const dialog=el.closest('dialog'), rect=el.getBoundingClientRect();
+          return rect.top>=dialog.querySelector('.line').getBoundingClientRect().bottom-1
+            && rect.bottom<=dialog.getBoundingClientRect().bottom+1;
+        };
+        await pick.click();
+        await last.scrollIntoViewIfNeeded();
+        await add.click();
+        assert.equal(await name.evaluate(el=>document.activeElement===el && !el.validity.valid),true);
+        assert.ok(await name.evaluate(unobscured),'required name hidden behind header');
+        await name.fill('　');
+        await last.scrollIntoViewIfNeeded();
+        await add.click();
+        const error=p.locator('.plan-form [role=alert]');
+        assert.match(await error.innerText(),/予定名/);
+        assert.ok(await error.evaluate(unobscured),'name error below expanded gallery');
+        assert.deepEqual(await titles(p),[]);
+        await pick.click();
+      }
+      await name.fill(fixture[i]);
       await p.getByLabel('日付',{exact:true}).fill('2028-03-0'+(i+1));
       if(i===0) {
         await p.getByLabel('予定名',{exact:true}).evaluate(el=>{
@@ -71,13 +96,28 @@ async function main(){
         assert.equal(await p.locator('.icon-choice:visible').count(),80);
       }
       await btn(p,art).click();
-      await btn(p,'追加').click();await ready(p);
+      if(i===0) {
+        assert.deepEqual(
+          await p.locator('dialog .line button').allTextContents(),
+          ['予定を追加','閉じる'],
+        );
+      }
+      await btn(p.locator('dialog'),'予定を追加').click();await ready(p);
       assert.deepEqual(await titles(p),fixture.slice(0,Math.min(5,i+1)));
     }
     await p.locator('#all').click();
     await p.getByRole('button',{name:/模擬資格試験/}).click();
     await p.getByLabel('日付',{exact:true}).fill('2028-02-29');
-    await btn(p,'保存').click();await close(p);await ready(p);
+    assert.deepEqual(
+      await p.locator('dialog .line button').allTextContents(),
+      ['保存','閉じる'],
+    );
+    await btn(p,'保存').click();
+    assert.deepEqual(
+      await p.locator('dialog .line button').allTextContents(),
+      ['閉じる'],
+    );
+    await close(p);await ready(p);
     const order=[fixture[5],...fixture.slice(0,4)];
     assert.deepEqual(await titles(p),order);
     assert.equal(await p.locator('#plans .badge').first().innerText(),'あと1日');
