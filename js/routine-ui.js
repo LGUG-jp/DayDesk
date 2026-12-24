@@ -121,11 +121,74 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
       Array.from({ length: 12 }, (_, i) => [i + 1, i + 1 + '月']),
       initial.month,
     );
-    const dom = select(
-      '指定日',
-      [...Array.from({ length: 31 }, (_, i) => [i + 1, i + 1 + '日']), ['last', '月末']],
-      initial.monthDay,
-    );
+    let selectedMonthDay = String(initial.monthDay);
+    const dom = element('fieldset', '', 'routine-day-picker');
+    dom.setAttribute('role', 'radiogroup');
+    const dayLegend = element('legend', '指定日');
+    dayLegend.id = 'routine-day-label';
+    dom.setAttribute('aria-labelledby', dayLegend.id);
+    dom.append(dayLegend);
+    const domGrid = element('div', '', 'routine-day-grid');
+    const domOptions = [
+      ...Array.from({ length: 31 }, (_, i) => [String(i + 1), String(i + 1), i + 1 + '日']),
+      ['last', '月末', '月末'],
+    ];
+    const dayButtons = [];
+    function chooseDay(val) {
+      if (selectedMonthDay === val) return;
+      selectedMonthDay = val;
+      for (const x of dayButtons) {
+        const checked = x.dataset.value === val;
+        x.setAttribute('aria-checked', String(checked));
+        x.tabIndex = checked ? 0 : -1;
+      }
+      update();
+    }
+    for (const [val, text, aria] of domOptions) {
+      const b = button(text, () => chooseDay(val));
+      b.dataset.value = val;
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-label', aria);
+      b.setAttribute('aria-checked', String(selectedMonthDay === val));
+      b.tabIndex = selectedMonthDay === val ? 0 : -1;
+      if (val === 'last') b.className = 'routine-day-last';
+      dayButtons.push(b);
+      domGrid.append(b);
+    }
+    // The dialog's heading is sticky: native focus scrolling alone can hide
+    // the first rows of the date grid underneath it.
+    function revealDay(b) {
+      const rect = b.getBoundingClientRect();
+      const top = dialog.querySelector('.line').getBoundingClientRect().bottom + 6;
+      const bottom = dialog.getBoundingClientRect().bottom - 6;
+      if (rect.top < top) dialog.scrollTop -= top - rect.top;
+      else if (rect.bottom > bottom) dialog.scrollTop += rect.bottom - bottom;
+    }
+    domGrid.onfocusin = (e) => {
+      if (dayButtons.includes(e.target)) revealDay(e.target);
+    };
+    domGrid.onkeydown = (e) => {
+      const index = dayButtons.indexOf(e.target);
+      if (index < 0 || e.altKey || e.ctrlKey || e.metaKey) return;
+      let next;
+      // Arrow keys follow the visual seven-column grid. 月末 occupies columns 4–7.
+      const row = Math.floor(index / 7), col = index % 7;
+      switch (e.key) {
+        case 'ArrowLeft': next = (index + 31) % 32; break;
+        case 'ArrowRight': next = (index + 1) % 32; break;
+        case 'ArrowUp': next = Math.min(31, ((row + 4) % 5) * 7 + col); break;
+        case 'ArrowDown': next = Math.min(31, ((row + 1) % 5) * 7 + col); break;
+        case 'Home': next = 0; break;
+        case 'End': next = 31; break;
+        default: return;
+      }
+      e.preventDefault();
+      chooseDay(dayButtons[next].dataset.value);
+      dayButtons[next].focus({preventScroll:true});
+      revealDay(dayButtons[next]);
+    };
+    dom.append(domGrid);
+    form.append(dom);
     const mode = select('休日の場合', Object.entries(modeLabels), initial.holidayMode);
     const [targets, flags] = checks(
       '調整対象',
@@ -140,12 +203,13 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
     const err = element('span', '', 'task-error');
     err.setAttribute('role', 'alert');
     const save = element('button', old ? '保存' : 'このルーチンを追加');
+    save.type = 'submit';
     form.append(preview, err, save);
     const opts = () => ({
       frequency: freq.value,
       time: freq.value === 'daily' ? time.value : '00:00',
       weekdays: freq.value === 'weekly' ? days.filter((i) => i.checked).map((i) => +i.value) : [],
-      monthDay: dom.value === 'last' ? 'last' : Number(dom.value),
+      monthDay: selectedMonthDay === 'last' ? 'last' : Number(selectedMonthDay),
       month: Number(month.value),
       holidayMode: mode.value,
       weekend: flags[0].checked,
@@ -157,7 +221,7 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
       time.parentNode.hidden = v.frequency !== 'daily';
       week.hidden = v.frequency !== 'weekly';
       month.parentNode.hidden = !['quarterly', 'semiannual', 'annual'].includes(v.frequency);
-      dom.parentNode.hidden = ['daily', 'weekly'].includes(v.frequency);
+      dom.hidden = ['daily', 'weekly'].includes(v.frequency);
       targets.hidden = v.holidayMode === 'none';
       err.textContent = '';
       if (!C.valid(v)) {

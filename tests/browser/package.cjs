@@ -127,7 +127,7 @@ async function scenario(p,kind){
   await p.getByLabel('ルーチン名',{exact:true}).fill(routine);
   await p.getByLabel('周期',{exact:true}).selectOption('annual');
   await p.getByLabel('指定月',{exact:true}).selectOption('1');
-  await p.getByLabel('指定日',{exact:true}).selectOption('1');
+  await p.getByRole('radiogroup',{name:'指定日',exact:true}).getByRole('radio',{name:'1日',exact:true}).click();
   await p.getByLabel('休日の場合',{exact:true}).selectOption('after');
   await p.getByLabel('土日',{exact:true}).check();await p.getByLabel('祝日',{exact:true}).check();
   assert.match(await p.locator('.routine-editor .preview').innerText(),/2027-01-01.+2027-01-04/);

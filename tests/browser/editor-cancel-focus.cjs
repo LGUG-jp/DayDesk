@@ -86,10 +86,10 @@ test('#66 routine deletion cancel retains schedule and holiday draft without wri
   const id = await row.getAttribute('data-item-id');
   const before = await saved(); await row.locator('.name').click();
   await field('ルーチン名').fill('架空の月末ルーチン');
-  await field('周期').selectOption('monthly'); await field('指定日').selectOption('last');
+  await field('周期').selectOption('monthly'); await p.getByRole('radiogroup', { name: '指定日', exact: true }).getByRole('radio', { name: '月末', exact: true }).click();
   await field('休日の場合').selectOption('after'); await field('土日').uncheck();
   const draft = async () => [await field('ルーチン名').inputValue(), await field('周期').inputValue(),
-    await field('指定日').inputValue(), await field('休日の場合').inputValue(), await field('土日').isChecked(),
+    await p.locator('.routine-day-grid button[aria-checked=true]').getAttribute('data-value'), await field('休日の場合').inputValue(), await field('土日').isChecked(),
     await field('祝日').isChecked(), await p.locator('.routine-editor .preview').innerText()];
   const expected = await draft();
   assert.deepEqual(expected.slice(0, 6), ['架空の月末ルーチン', 'monthly', 'last', 'after', false, true]);

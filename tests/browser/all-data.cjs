@@ -105,7 +105,7 @@ async function addRoutine(name,cycle='daily',opts={}){
   if(cycle==='daily') await label('出現時刻').fill(opts.time||'00:00');
   if(cycle==='weekly'){await label('火').check();await label('金').check();}
   if(cycle==='annual') await label('指定月').selectOption(opts.month||'12');
-  if(cycle==='annual'||cycle==='monthly') await label('指定日').selectOption(opts.dom||'22');
+  if(cycle==='annual'||cycle==='monthly') await page.getByRole('radiogroup',{name:'指定日',exact:true}).getByRole('radio',{name:(opts.dom||'22')==='last'?'月末':(opts.dom||'22')+'日',exact:true}).click();
   if(opts.holiday){
     await label('休日の場合').selectOption(opts.holiday);
     if(opts.weekend===false) await label('土日').uncheck();

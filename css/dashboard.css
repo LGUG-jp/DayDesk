@@ -187,6 +187,15 @@ dialog::backdrop { background:#26361c66 }
 #contents .routine-editor input[type=checkbox] { width:auto; margin:0 }
 .routine-editor [hidden] { display:none }
 .routine-editor .preview { margin:0; padding:8px; background:#eef1dc; border-radius:6px }
+.routine-editor .routine-day-picker { padding:6px 8px 8px; min-width:0 }
+.routine-editor .routine-day-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; margin-top:4px }
+.routine-editor .routine-day-grid button { padding:4px 0; min-width:0; font-size:var(--small); font-variant-numeric:tabular-nums; text-align:center }
+.routine-editor .routine-day-grid .routine-day-last { grid-column:span 4 }
+.routine-editor .routine-day-grid button[aria-checked=true] { border-color:var(--rust); background:#ffdfac; font-weight:bold }
+@media (forced-colors:active) {
+  .routine-editor .routine-day-grid button[aria-checked=true] { forced-color-adjust:none; color:HighlightText; background:Highlight; border-color:Highlight }
+  .routine-editor .routine-day-grid button:focus-visible { outline-color:Highlight }
+}
 
 /* 予定の数・画面共有モードに関係なく、同じ5行分の領域を使う。 */
 .events .line { gap:6px }
