@@ -45,7 +45,32 @@ async function main(){
     assert.deepEqual(await titles(p),[]);
     for(let i=0;i<6;i++) {
       await p.locator('#new-countdown').click();
-      await p.getByLabel('予定名',{exact:true}).fill(fixture[i]);
+      const name=p.getByLabel('予定名',{exact:true});
+      if(i===0) {
+        // A pinned submit button stays reachable at the end of the gallery.
+        // Both the invalid input and its explanation must also be visible.
+        const pick=p.locator('.plan-form summary'), last=p.locator('.plan-form .icon-choice').last();
+        const add=btn(p.locator('dialog'),'予定を追加');
+        const unobscured=el=>{
+          const dialog=el.closest('dialog'), rect=el.getBoundingClientRect();
+          return rect.top>=dialog.querySelector('.line').getBoundingClientRect().bottom-1
+            && rect.bottom<=dialog.getBoundingClientRect().bottom+1;
+        };
+        await pick.click();
+        await last.scrollIntoViewIfNeeded();
+        await add.click();
+        assert.equal(await name.evaluate(el=>document.activeElement===el && !el.validity.valid),true);
+        assert.ok(await name.evaluate(unobscured),'required name hidden behind header');
+        await name.fill('　');
+        await last.scrollIntoViewIfNeeded();
+        await add.click();
+        const error=p.locator('.plan-form [role=alert]');
+        assert.match(await error.innerText(),/予定名/);
+        assert.ok(await error.evaluate(unobscured),'name error below expanded gallery');
+        assert.deepEqual(await titles(p),[]);
+        await pick.click();
+      }
+      await name.fill(fixture[i]);
       await p.getByLabel('日付',{exact:true}).fill('2028-03-0'+(i+1));
       if(i===0) {
         await p.getByLabel('予定名',{exact:true}).evaluate(el=>{

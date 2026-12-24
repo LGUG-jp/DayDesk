@@ -166,7 +166,7 @@ function countdownControls({getDoc,commit,button}) {
       if(saved.iconId) PaletteBadges.fact(getDoc(),'icons',new Date(),saved.iconId);
       finish(true,saved.id);
     };
-    form.append(err);
+    name.parentElement.after(err);
     if(id) {
       const actions=element('div','','task-actions');
       actions.append(button('削除',()=>{
