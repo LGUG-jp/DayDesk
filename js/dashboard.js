@@ -183,7 +183,7 @@ function syncModeControls() {
     displayedMode = next;
   }
   $('#mode-exit').hidden = next === 'personal';
-  if (dialog.open) dialog.close();
+  if (dialog.open && !dialog.contains(modeSelect)) dialog.close();
 }
 function modeRow() {
   const label = element('label', '表示データ ', 'display-option');
@@ -215,7 +215,15 @@ function reset() {
   counts();
   drawPlans();
 }
-modeSelect.onchange = () => { syncModeControls(); reset(); };
+modeSelect.onchange = () => {
+  const keepSettings = dialog.open && dialog.contains(modeSelect);
+  syncModeControls();
+  reset();
+  if (keepSettings) {
+    $('#guide').onclick();
+    modeSelect.focus();
+  }
+};
 $('#add').onsubmit = event => {
   event.preventDefault();
   const input = $('#add input');
@@ -251,7 +259,7 @@ $('#hidden-list').onclick = () => show('非表示リスト',hiddenItems);
 $('#waiting').onclick = () => show('待機中',waitingItems);
 $('#guide').onclick = () => {
   show('表示設定',['見本モードでは入力内容は保存されません。','自分のデータに戻るには「自分のデータ」を選ぶか、右上の「見本表示中（戻る）」を押してください。']);
-  const label = element('label','重さアイコンのテーマ ');
+  const label = element('label','重さアイコンのテーマ ','display-option');
   const select = document.createElement('select');
   ['スタンダード','ぴよちく'].forEach(name => select.append(element('option',name)));
   select.selectedIndex = weightTheme;

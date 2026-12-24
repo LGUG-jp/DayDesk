@@ -137,3 +137,12 @@ test('legacy known icon proof counts distinct allowed IDs only',()=>{
     assert.equal(B.validate({...d,badgeFacts:[fact]}),false);
   }
 });
+test('initial Lv.1 document reports level metric 1 without earning level badges',()=>{
+  const empty=B.project(D.empty());
+  assert.equal(empty.metrics.level,1);
+  assert.equal(empty.earned['076'],undefined);
+  const visited=D.empty();D.visit(visited,noon('2024-01-01'));
+  const afterVisit=B.project(visited);
+  assert.equal(afterVisit.metrics.level,1);
+  assert.equal(afterVisit.earned['076'],undefined);
+});

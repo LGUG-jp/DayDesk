@@ -158,8 +158,14 @@ async function main() {
     await p.locator('#routines .name').filter({ hasText: '朝のチェック' }).click();
     await get('ルーチン名').fill('朝のチェック（変更）');
     await click('保存');
+    assert.equal(await p.evaluate(() => document.activeElement?.textContent), '朝のチェック（変更）');
+    await p.locator('#routines .entry').filter({ hasText: '朝のチェック（変更）' }).locator('.task-grip').click();
+    assert.equal(await p.locator('#contents .task-dialog-name').textContent(), '朝のチェック（変更）');
+    assert.ok(await p.locator('#contents .task-actions button').evaluateAll(([a, b]) => b.getBoundingClientRect().left - a.getBoundingClientRect().right > 0));
+    await close();
     await p.locator('#routines .name').filter({ hasText: '朝のチェック（変更）' }).click();
     await click('削除…');
+    assert.ok(await p.locator('#contents .task-actions button').evaluateAll(([a, b]) => b.getBoundingClientRect().left - a.getBoundingClientRect().right > 0));
     await click('キャンセル');
     assert.equal(await get('ルーチン名').inputValue(), '朝のチェック（変更）');
     await close();

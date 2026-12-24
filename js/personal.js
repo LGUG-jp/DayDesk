@@ -305,7 +305,7 @@ const readCommittedGrowth = (() => {
           const effect = eligible ? PaletteLevel.plan(growth.read(), projected, snapshot) : null;
           const previousFacts=doc.badgeFacts;
           const noteChanged=snapshot.note!==savedNote;
-          if(noteChanged) PaletteBadges.fact(snapshot,'memo');
+          if(noteChanged && snapshot.note.trim()) PaletteBadges.fact(snapshot,'memo');
           const changed=tail!==badgeTail || snapshot.badgeFacts!==badgeFacts || !snapshot.badgeAwards;
           const nextBadges=changed ? PaletteBadges.project(snapshot) : badgeState;
           const fresh=changed ? Object.keys(nextBadges.earned).filter(id=>!badgeState.earned[id]) : [];
@@ -654,6 +654,7 @@ const readCommittedGrowth = (() => {
     countdowns.render();
   }
   modeSelect.onchange = () => {
+    const keepSettings = dialog.open && dialog.contains(modeSelect);
     syncModeControls();
     feedback.clear();
     levelNotices.clear();badges.clear();badges.refresh();
@@ -671,6 +672,10 @@ const readCommittedGrowth = (() => {
       countdowns.leave();
       reset();
       quoteView.sync();
+    }
+    if (keepSettings) {
+      $('#guide').onclick();
+      modeSelect.focus();
     }
   };
   route($('#hidden-list'), 'onclick', tasks.hidden);

@@ -278,6 +278,7 @@ async function main() {
     // 見本モードでも「？」から再表示して×ボタンで閉じられる
     await p.locator('#guide').click();
     await p.locator('#mode').selectOption({ label: '見本：標準（保存なし）' });
+    await p.locator('dialog form[method=dialog] button').click();
     await helpBtn.click();
     await p.locator('#welcome-dialog').waitFor({ state: 'visible' });
     await p.locator('#welcome-close').click();
@@ -492,6 +493,7 @@ async function main() {
       assert.equal(await bp.locator('#tasks .entry').count(), 1);
       await bp.locator('#guide').click();
       await bp.locator('#mode').selectOption({ label: '見本：標準（保存なし）' });
+      await bp.locator('dialog form[method=dialog] button').click();
       await bp.locator('#mode-exit').click();
       await bp.evaluate(() => {
         window.dispatchEvent(new Event('focus'));

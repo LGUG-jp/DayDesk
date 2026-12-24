@@ -97,7 +97,7 @@ function visits(n){
       }
       await close();
     }
-    await restore(dashboard());await p.locator('#guide').click();await p.locator('#mode').selectOption({index:0});assert(await p.locator('#growth-open').isHidden());assert(await p.locator('#mode-exit').isVisible());
+    await restore(dashboard());await p.locator('#guide').click();await p.locator('#mode').selectOption({index:0});await close();assert(await p.locator('#growth-open').isHidden());assert(await p.locator('#mode-exit').isVisible());
     await p.locator('#mode-exit').click();assert(await p.locator('#mode-exit').isHidden());await level(24);
     await p.clock.setFixedTime(new Date('2028-03-01T12:00:00+09:00'));await p.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await ready();
     await open();await total(3170);assert.equal(await p.locator('.growth-stats dd').nth(1).innerText(),'5 XP');await close();
