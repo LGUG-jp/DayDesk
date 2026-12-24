@@ -147,7 +147,7 @@ async function scenario(p,kind){
   assert.equal(await gallery.count(),80);
   const icons=await decode(p,'.plan-form .icon-choice img');
   assert.equal(icons.length,80);assert.equal(new Set(icons.map(i=>i.src)).size,80);
-  await gallery.last().click();await button(p,'追加').click();await ready(p);
+  await gallery.last().click();await button(p.locator('dialog'),'予定を追加').click();await ready(p);
   const iconSrc=(await decode(p,'#plans img'))[0].src;
   assert.equal(iconSrc,icons.at(-1).src);
 

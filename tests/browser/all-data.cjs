@@ -115,7 +115,7 @@ async function addRoutine(name,cycle='daily',opts={}){
 }
 async function addPlan(name,date,art){
   await page.locator('#new-countdown').click();await label('予定名').fill(name);await label('日付').fill(date);
-  await page.locator('.plan-form summary').click();await button(art).click();await button('追加').click();await ready();
+  await page.locator('.plan-form summary').click();await button(art).click();await page.locator('dialog').getByRole('button',{name:'予定を追加',exact:true}).click();await ready();
 }
 async function assertMasked(){
   assert.equal(await page.locator('#plans .plan-title, #plans img, #plans time').count(),0);

@@ -71,13 +71,28 @@ async function main(){
         assert.equal(await p.locator('.icon-choice:visible').count(),80);
       }
       await btn(p,art).click();
-      await btn(p,'追加').click();await ready(p);
+      if(i===0) {
+        assert.deepEqual(
+          await p.locator('dialog .line button').allTextContents(),
+          ['予定を追加','閉じる'],
+        );
+      }
+      await btn(p.locator('dialog'),'予定を追加').click();await ready(p);
       assert.deepEqual(await titles(p),fixture.slice(0,Math.min(5,i+1)));
     }
     await p.locator('#all').click();
     await p.getByRole('button',{name:/模擬資格試験/}).click();
     await p.getByLabel('日付',{exact:true}).fill('2028-02-29');
-    await btn(p,'保存').click();await close(p);await ready(p);
+    assert.deepEqual(
+      await p.locator('dialog .line button').allTextContents(),
+      ['保存','閉じる'],
+    );
+    await btn(p,'保存').click();
+    assert.deepEqual(
+      await p.locator('dialog .line button').allTextContents(),
+      ['閉じる'],
+    );
+    await close(p);await ready(p);
     const order=[fixture[5],...fixture.slice(0,4)];
     assert.deepEqual(await titles(p),order);
     assert.equal(await p.locator('#plans .badge').first().innerText(),'あと1日');
