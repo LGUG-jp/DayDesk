@@ -23,7 +23,7 @@ const contextOptions = {
 
 const stable = (p) => p.waitForFunction(
   () => !document.querySelector('main').inert &&
-    document.querySelector('#storage').textContent === '保存・復元',
+    document.querySelector('#storage').textContent === 'セーブ・ロード',
   undefined,
   { polling: 50 },
 );
@@ -162,10 +162,10 @@ async function main() {
 
       // 7. CRLF JSON restore does not jump cursor on subsequent render.
       await p.locator('#storage').click();
-      const [dl] = await Promise.all([p.waitForEvent('download'), clickBtn(p, 'JSONを書き出す')]);
+      const [dl] = await Promise.all([p.waitForEvent('download'), clickBtn(p, 'セーブデータ(JSON)を保存')]);
       const exported = JSON.parse(await fs.readFile(await dl.path(), 'utf8'));
       exported.note = 'CRLF行1\r\n\r\nCRLF行3';
-      await p.getByLabel('復元するJSON').setInputFiles({
+      await p.getByLabel('ロードするデータ(JSON)を選択').setInputFiles({
         name: 'crlf.json',
         mimeType: 'application/json',
         buffer: Buffer.from(JSON.stringify(exported)),
@@ -215,7 +215,7 @@ async function main() {
           () => document.querySelector('#storage').textContent !== '保存中…',
           undefined, { polling: 50 },
         );
-        assert.equal(await other.locator('#storage').textContent(), '保存・復元',
+        assert.equal(await other.locator('#storage').textContent(), 'セーブ・ロード',
           await other.locator('#storage').getAttribute('title'));
       } finally {
         await other.close();

@@ -34,7 +34,7 @@ async function serve(req,res){
   let ctx,p,server;
   const errors=[],external=[],requests=[];
   const button=(label,page=p)=>page.getByRole('button',{name:label,exact:true});
-  const ready=(page=p)=>page.waitForFunction(()=>!document.querySelector('main').inert&&document.querySelector('#storage').textContent==='保存・復元');
+  const ready=(page=p)=>page.waitForFunction(()=>!document.querySelector('main').inert&&document.querySelector('#storage').textContent==='セーブ・ロード');
   const close=(page=p)=>page.keyboard.press('Escape');
   const level=async(n,page=p)=>{await page.waitForFunction(n=>document.querySelector('#growth-mini b').textContent==='Lv.'+n,n);};
   const dialog=()=>p.locator('dialog:has(.growth-journal)');
@@ -65,7 +65,7 @@ async function serve(req,res){
     return pg;
   }
   async function restore(doc){
-    await p.locator('#storage').click();await p.getByLabel('復元するJSON').setInputFiles({name:'fiction.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(doc))});
+    await p.locator('#storage').click();await p.getByLabel('ロードするデータ(JSON)を選択').setInputFiles({name:'fiction.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(doc))});
     await button('全件を置き換える').click();await p.getByText('復元しました。',{exact:true}).waitFor();await close();await ready();
     await quiet();
   }

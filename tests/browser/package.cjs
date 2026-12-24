@@ -39,7 +39,7 @@ async function serve(root,req,res) {
     res.end(req.method==='HEAD'?undefined:body);
   } catch {res.writeHead(404).end();}
 }
-const ready=p=>p.waitForFunction(()=>!document.querySelector('main').inert&&document.querySelector('#storage').textContent==='保存・復元',null,{polling:50});
+const ready=p=>p.waitForFunction(()=>!document.querySelector('main').inert&&document.querySelector('#storage').textContent==='セーブ・ロード',null,{polling:50});
 const button=(p,name)=>p.getByRole('button',{name,exact:true});
 const close=p=>p.locator('dialog form[method=dialog] button').click();
 const count=(p,n)=>p.waitForFunction(n=>document.querySelector('output').textContent===String(n),n,{polling:50});
@@ -102,13 +102,13 @@ async function scene(p,id,held=id){
 }
 async function backup(p) {
   await p.locator('#storage').click();
-  const [dl]=await Promise.all([p.waitForEvent('download'),button(p,'JSONを書き出す').click()]);
+  const [dl]=await Promise.all([p.waitForEvent('download'),button(p,'セーブデータ(JSON)を保存').click()]);
   const data=JSON.parse(await fs.readFile(await dl.path(),'utf8'));
   await close(p);return data;
 }
 async function restore(p,data){
   await p.locator('#storage').click();
-  await p.getByLabel('復元するJSON').setInputFiles({name:'qa.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+  await p.getByLabel('ロードするデータ(JSON)を選択').setInputFiles({name:'qa.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
   await button(p,'全件を置き換える').click();
   await p.getByText('復元しました。',{exact:true}).waitFor();await close(p);await ready(p);
 }

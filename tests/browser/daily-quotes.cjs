@@ -27,7 +27,7 @@ async function serve(req,res){
   let ctx,p,server;
   const errors=[],external=[],failed=[];
   const button=(name,page=p)=>page.getByRole('button',{name,exact:true});
-  const ready=(page=p)=>page.waitForFunction(()=>!document.querySelector('main').inert&&document.querySelector('#storage').textContent==='保存・復元');
+  const ready=(page=p)=>page.waitForFunction(()=>!document.querySelector('main').inert&&document.querySelector('#storage').textContent==='セーブ・ロード');
   const close=(page=p)=>page.keyboard.press('Escape');
   const header=()=>p.locator('.daily');
   const message=()=>p.locator('#message').textContent();
@@ -75,11 +75,20 @@ async function serve(req,res){
     await ready();
   }
   async function backup(){
-    await p.locator('#storage').click();const [dl]=await Promise.all([p.waitForEvent('download'),button('JSONを書き出す').click()]);
+    await p.locator('#storage').click();const [dl]=await Promise.all([p.waitForEvent('download'),button('セーブデータ(JSON)を保存').click()]);
     const doc=JSON.parse(await fs.readFile(await dl.path(),'utf8'));await close();return doc;
   }
+  // Recovery instructions must match the button a user can actually find
+  // after closing the quote editor, not only its normal idle label.
+  async function checkRecoveryHint(){
+    const status=editor().locator('.quote-status');
+    await status.getByText(/保存できませんでした/).waitFor();
+    const actual=await p.locator('#storage').innerText();
+    assert.equal(actual,'未保存・対処');
+    assert.ok((await status.innerText()).includes('「'+actual+'」'),'recovery message must name the visible header button');
+  }
   async function restore(doc){
-    await p.locator('#storage').click();await p.getByLabel('復元するJSON').setInputFiles({name:'fiction.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(doc))});
+    await p.locator('#storage').click();await p.getByLabel('ロードするデータ(JSON)を選択').setInputFiles({name:'fiction.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(doc))});
     await button('全件を置き換える').click();await p.getByText('復元しました。',{exact:true}).waitFor();await close();await ready();
   }
   async function shot(name,target=p){
@@ -163,7 +172,7 @@ async function serve(req,res){
     await settings();await p.evaluate(()=>{window.qaWrite=PaletteStore.write;PaletteStore.write=async()=>{throw new DOMException('架空の容量不足','QuotaExceededError');};});
     await input().fill('架空の保存再試行');await p.locator('#quote-add').click();
     await p.getByText('未保存・対処',{exact:true}).waitFor();
-    await editor().locator('.quote-status').getByText(/保存できませんでした/).waitFor();
+    await checkRecoveryHint();
     assert.equal(await total(),14);assert.equal(await rows().count(),2);assert.equal(await message(),next);
     assert.equal(await input().inputValue(),'架空の保存再試行');
     await p.evaluate(()=>{PaletteStore.write=window.qaWrite;});
@@ -181,6 +190,7 @@ async function serve(req,res){
     await p.evaluate(()=>{window.qaWrite=PaletteStore.write;PaletteStore.write=async()=>{throw new DOMException('架空の容量不足','QuotaExceededError');};});
     await p.locator('.quote-list [data-quote-id="'+failedId+'"]').getByRole('button',{name:/削除/}).click();
     await p.locator('#quote-confirm').click();await p.getByText('未保存・対処',{exact:true}).waitFor();
+    await checkRecoveryHint();
     assert.equal(await message(),beforeFailure);assert.equal(await rows().count(),3);assert.equal(await total(),16);
     await p.evaluate(()=>{PaletteStore.write=window.qaWrite;});await p.locator('#quote-cancel').click();
     await close();await p.locator('#storage').click();await button('保存を再試行').click();await ready();await close();

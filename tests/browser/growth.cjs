@@ -30,14 +30,14 @@ function visits(n){
     await p.addInitScript(()=>{Math.random=()=>0.5;});
     await p.clock.setFixedTime(new Date(now));await p.goto(pathToFileURL(path.resolve('index.html')).href);await ready();
     const start=p.locator('#welcome-start');if(await start.isVisible())await start.click();};
-  const ready=()=>p.waitForFunction(()=>!document.querySelector('main').inert&&document.querySelector('#storage').textContent==='保存・復元');
+  const ready=()=>p.waitForFunction(()=>!document.querySelector('main').inert&&document.querySelector('#storage').textContent==='セーブ・ロード');
   const close=()=>p.keyboard.press('Escape'), button=n=>p.getByRole('button',{name:n,exact:true});
   const geometry=()=>p.locator('main .panel').evaluateAll(es=>es.map(e=>[e.offsetLeft,e.offsetTop,e.offsetWidth,e.offsetHeight]));
   const open=async()=>{await p.locator('#growth-open').focus();await p.keyboard.press('Enter');await p.locator('.growth-journal').waitFor();};
   const level=async n=>assert.equal(await p.locator('#growth-mini b').innerText(),'Lv.'+n);
   const total=async n=>assert.equal(await p.locator('.growth-stats dd').first().innerText(),n.toLocaleString('ja-JP')+' XP');
   async function restore(d){
-    await p.locator('#storage').click();await p.getByLabel('復元するJSON').setInputFiles({name:'fiction.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(d))});
+    await p.locator('#storage').click();await p.getByLabel('ロードするデータ(JSON)を選択').setInputFiles({name:'fiction.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(d))});
     await button('全件を置き換える').click();await p.getByText('復元しました。',{exact:true}).waitFor();await close();await ready();
   }
   async function shot(name,loc=p){if(process.env.GROWTH_SHOTS){await fs.mkdir(process.env.GROWTH_SHOTS,{recursive:true});await loc.screenshot({path:path.join(process.env.GROWTH_SHOTS,name+'.png')});}}
@@ -60,7 +60,7 @@ function visits(n){
     // completion) must refresh XP; a committed hide closes it and restores focus.
     const peer=await ctx.newPage();peer.setDefaultTimeout(10000);peer.on('pageerror',e=>errors.push(String(e)));
     await peer.clock.setFixedTime(new Date(now));await peer.goto(p.url());
-    await peer.waitForFunction(()=>!document.querySelector('main').inert && document.querySelector('#storage').textContent==='保存・復元');
+    await peer.waitForFunction(()=>!document.querySelector('main').inert && document.querySelector('#storage').textContent==='セーブ・ロード');
     if(await peer.locator('#welcome-start').isVisible())await peer.locator('#welcome-start').click();
     await peer.locator('#growth-open').click();
     await p.getByLabel('タスク名',{exact:true}).fill('架空の登録同期');await p.getByLabel('タスク名',{exact:true}).press('Enter');

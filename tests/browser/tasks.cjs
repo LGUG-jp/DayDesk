@@ -21,7 +21,7 @@ async function withProfile(run) {
 async function exportJSON(p) {
   const [dl] = await Promise.all([
     p.waitForEvent('download'),
-    p.getByRole('button', { name: 'JSONを書き出す' }).click(),
+    p.getByRole('button', { name: 'セーブデータ(JSON)を保存' }).click(),
   ]);
   return readFile(await dl.path());
 }
@@ -33,7 +33,7 @@ async function run(ctx) {
   await p.goto(url);
   await p.waitForFunction("!document.querySelector('main').inert");
   if (await p.locator('#welcome-dialog').count()) await p.locator('#welcome-start').click();
-  const saved = () => p.waitForFunction("!document.querySelector('main').inert && document.querySelector('#storage').textContent==='保存・復元'");
+  const saved = () => p.waitForFunction("!document.querySelector('main').inert && document.querySelector('#storage').textContent==='セーブ・ロード'");
   const close = () => p.locator('dialog form[method=dialog] button').click();
   const add = async s => {
     await p.locator('#add input').fill(s);
@@ -190,7 +190,7 @@ async function run(ctx) {
   const props = JSON.parse(content.toString('utf8'));
   const t = props.items.find(v => v.id === first);
   assert.deepEqual([t.priority, t.progress, t.weight, t.due], [1, 3, 2, '2028-02-29']);
-  await p.getByLabel('復元するJSON').setInputFiles(jsonFile('test.json', content));
+  await p.getByLabel('ロードするデータ(JSON)を選択').setInputFiles(jsonFile('test.json', content));
   await p.getByRole('button', { name: '全件を置き換える' }).click();
   await p.getByText('復元しました。', { exact: true }).waitFor();
   await close();
@@ -244,7 +244,7 @@ async function reviewRegressions(ctx) {
     };
   });
   await p.goto(url);
-  const ready = () => p.waitForFunction("!document.querySelector('main').inert && document.querySelector('#storage').textContent==='保存・復元'");
+  const ready = () => p.waitForFunction("!document.querySelector('main').inert && document.querySelector('#storage').textContent==='セーブ・ロード'");
   const close = () => p.locator('dialog form[method=dialog] button').click();
   await ready();
   if (await p.locator('#welcome-dialog').count()) await p.locator('#welcome-start').click();
@@ -310,7 +310,7 @@ async function reviewRegressions(ctx) {
     PaletteData.action(doc, doc.items[2].id, 'hide');
     return JSON.stringify(doc);
   }, raw);
-  await p.getByLabel('復元するJSON').setInputFiles(jsonFile('review.json', fixture));
+  await p.getByLabel('ロードするデータ(JSON)を選択').setInputFiles(jsonFile('review.json', fixture));
   await p.getByRole('button', { name: '全件を置き換える' }).click();
   await p.getByText('復元しました。', { exact: true }).waitFor();
   await close();
@@ -403,7 +403,7 @@ async function reviewRegressions(ctx) {
   await p.evaluate(instrument);
   await p.locator('#storage').click();
   const fresh = await p.evaluate(() => JSON.stringify(PaletteData.empty()));
-  await p.getByLabel('復元するJSON').setInputFiles(jsonFile('empty.json', fresh));
+  await p.getByLabel('ロードするデータ(JSON)を選択').setInputFiles(jsonFile('empty.json', fresh));
   await p.getByRole('button', { name: '全件を置き換える' }).click();
   await p.getByText('復元しました。', { exact: true }).waitFor();
   await close();

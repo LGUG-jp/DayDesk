@@ -31,10 +31,10 @@ const r=R.add(fixture,'週のふりかえり',C.defaults(),at(chosen,13));R.take
     const open=async()=>{await p.locator('#guide').click();await btn('活動記録').click();};
     const restore=async data=>{
       await p.locator('#storage').click();
-      await p.getByLabel('復元するJSON').setInputFiles({name:'synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+      await p.getByLabel('ロードするデータ(JSON)を選択').setInputFiles({name:'synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
       await btn('全件を置き換える').click();await p.getByText('復元しました。',{exact:true}).waitFor();await close();
     };
-    const ready=()=>p.waitForFunction(()=>!document.querySelector('main').inert&&document.querySelector('#storage').textContent==='保存・復元');
+    const ready=()=>p.waitForFunction(()=>!document.querySelector('main').inert&&document.querySelector('#storage').textContent==='セーブ・ロード');
     const metrics=()=>p.locator('main .panel').evaluateAll(es=>es.map(e=>[e.offsetLeft,e.offsetTop,e.offsetWidth,e.offsetHeight]));
     const summary=p.locator('.activity-summary'),cell=d=>p.locator('.activity-cell[data-date="'+d+'"]');
     const shot=async name=>{if(process.env.ACTIVITY_SHOTS){await fs.mkdir(process.env.ACTIVITY_SHOTS,{recursive:true});await p.screenshot({path:path.join(process.env.ACTIVITY_SHOTS,name+'.png')});}};
@@ -66,7 +66,7 @@ const r=R.add(fixture,'週のふりかえり',C.defaults(),at(chosen,13));R.take
     await btn('前年').click();assert.equal(await p.locator('.activity-cell').count(),365);
     assert.equal(await cell('2027-12-31').getAttribute('data-level'),'start');
     await btn('翌年').click();const before=await summary.innerText();await btn('設定に戻る').click();assert.equal(await p.locator('#activity-open').evaluate(e=>e===document.activeElement),true);
-    await close();await p.locator('#storage').click();const [dl]=await Promise.all([p.waitForEvent('download'),btn('JSONを書き出す').click()]);
+    await close();await p.locator('#storage').click();const [dl]=await Promise.all([p.waitForEvent('download'),btn('セーブデータ(JSON)を保存').click()]);
     const exported=JSON.parse(await fs.readFile(await dl.path(),'utf8'));await close();await restore(exported);
     await p.reload();await ready();await open();assert.equal(await summary.innerText(),before);
     await close();await p.locator('#history').click();const input=p.getByLabel('履歴の日付',{exact:true});

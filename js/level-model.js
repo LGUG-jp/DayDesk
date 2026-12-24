@@ -17,7 +17,7 @@ const PaletteLevel = (() => {
     {id:'history', text:'「今日の完了」の詳細ボタンから過去の完了履歴を確認できるよ。'},
     {id:'undo', text:'間違えて完了したら、今日の完了の詳細から取り消せるよ。'},
     {id:'settings', text:'表示設定から重さの絵柄や演出を切り替えられるよ。'},
-    {id:'backup', text:'保存・復元からJSONを書き出すと、大切なデータを別の場所に保管できるよ。'},
+    {id:'backup', text:'セーブ・ロードからセーブデータ(JSON)を保存すると、大切なデータを別の場所に保管できるよ。'},
   ]);
   // Only evidence visible in this document or explicitly recorded feature IDs;
   // do not invent use history from an old backup or duplicate the user's text.

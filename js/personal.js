@@ -254,7 +254,7 @@ const readCommittedGrowth = (() => {
           ? '未保存・対処'
           : unsaved()
             ? '保存中…'
-            : '保存・復元';
+            : 'セーブ・ロード';
     notice.title = failure || '端末内保存・JSONバックアップ';
     if ($('#store-status'))
       $('#store-status').textContent =
@@ -416,7 +416,7 @@ const readCommittedGrowth = (() => {
   function manage(result = '') {
     if (storageOp) return;
     candidate = null;
-    show('保存・復元', []);
+    show('セーブ・ロード', []);
     const box = $('#contents');
     box.replaceChildren();
     const msg = element('p', '');
@@ -427,11 +427,11 @@ const readCommittedGrowth = (() => {
     box.append(
       element(
         'p',
-        '自分のデータが対象です。見本は保存しません。フォルダやブラウザを変える前にJSONで退避してください。',
+        '自分のデータが対象です。見本は保存しません。フォルダやブラウザを変える前に「セーブデータ(JSON)」を保存してください。',
       ),
     );
     box.append(
-      button('JSONを書き出す', () => {
+      button('セーブデータ(JSON)を保存', () => {
         viewedHints.add('backup');
         // Preserve emergency export when IndexedDB is unavailable. A successful
         // export and its permanent achievement travel in the same backup.
@@ -500,7 +500,7 @@ const readCommittedGrowth = (() => {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = '.json,application/json';
-    input.setAttribute('aria-label', '復元するJSON');
+    input.setAttribute('aria-label', 'ロードするデータ(JSON)を選択');
     const preview = element('p', typeof result === 'string' ? result : '');
     preview.setAttribute('role', 'status');
     const commit = button('全件を置き換える', async () => {
@@ -605,7 +605,7 @@ const readCommittedGrowth = (() => {
       }
     };
     commit.disabled = true;
-    box.append(element('p', '復元するJSONを選択'), input, preview, commit);
+    box.append(element('p', 'ロードするデータ(JSON)を選択'), input, preview, commit);
   }
   // モード切替はデータの置換とは別操作。表示見本での編集は既存どおり揮発。
   function route(el, prop, fn) {

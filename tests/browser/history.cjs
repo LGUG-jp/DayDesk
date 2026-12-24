@@ -22,7 +22,7 @@ async function main() {
   let ctx, p;
   const errors = [], requests = [];
   const ready = () => p.waitForFunction(
-    () => !document.querySelector('main').inert && document.querySelector('#storage').textContent === '保存・復元',
+    () => !document.querySelector('main').inert && document.querySelector('#storage').textContent === 'セーブ・ロード',
     undefined, { polling: 50 },
   );
   async function openPage(now) {
@@ -72,14 +72,14 @@ async function main() {
   }
   async function backup() {
     await p.locator('#storage').click();
-    const [download] = await Promise.all([p.waitForEvent('download'),button('JSONを書き出す').click()]);
+    const [download] = await Promise.all([p.waitForEvent('download'),button('セーブデータ(JSON)を保存').click()]);
     const data = JSON.parse(await fs.readFile(await download.path(),'utf8'));
     await close();
     return data;
   }
   async function restore(data) {
     await p.locator('#storage').click();
-    await p.getByLabel('復元するJSON').setInputFiles({
+    await p.getByLabel('ロードするデータ(JSON)を選択').setInputFiles({
       name: 'synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data),'utf8'),
     });
     await button('全件を置き換える').click();

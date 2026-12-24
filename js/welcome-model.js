@@ -131,7 +131,7 @@ const PaletteWelcomeModel = (() => {
       extraNotes: notes,
       storageTitle: 'データはこのブラウザに保存されます。',
       storageBody:
-        '端末の変更やサイトデータの削除に備え、「保存・復元」から定期的にJSONを書き出してください。',
+        '端末の変更やサイトデータの削除に備え、「セーブ・ロード」から定期的にセーブデータ(JSON)を保存してください。',
       reopenHint: '右上の「？」から、いつでもこの案内を開けます。',
       startLabel: 'さっそく始める！',
       closeLabel: '閉じる',

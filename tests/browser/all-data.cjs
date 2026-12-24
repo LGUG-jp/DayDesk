@@ -39,7 +39,7 @@ async function serve(req,res){
     res.writeHead(404).end();
   }
 }
-const ready=()=>page.waitForFunction(()=>!document.querySelector('main').inert && document.querySelector('#storage').textContent==='保存・復元');
+const ready=()=>page.waitForFunction(()=>!document.querySelector('main').inert && document.querySelector('#storage').textContent==='セーブ・ロード');
 const button=name=>page.getByRole('button',{name,exact:true});
 const label=name=>page.getByLabel(name,{exact:true});
 const closeDialog=()=>page.locator('dialog form[method=dialog] button').click();
@@ -87,12 +87,12 @@ async function launch(profile,entry,d=day,maskedBoot=false){
 }
 async function exportData(){
   await ready();await page.locator('#storage').click();
-  const [dl]=await Promise.all([page.waitForEvent('download'),button('JSONを書き出す').click()]);
+  const [dl]=await Promise.all([page.waitForEvent('download'),button('セーブデータ(JSON)を保存').click()]);
   const data=JSON.parse(await fs.readFile(await dl.path(),'utf8'));await closeDialog();return data;
 }
 async function restore(data){
   await page.locator('#storage').click();
-  await label('復元するJSON').setInputFiles({name:'synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data),'utf8')});
+  await label('ロードするデータ(JSON)を選択').setInputFiles({name:'synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data),'utf8')});
   await button('全件を置き換える').click();
   await page.getByText('復元しました。',{exact:true}).waitFor();await closeDialog();await ready();
 }

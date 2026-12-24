@@ -77,7 +77,7 @@ async function stop(server) {
 
 async function stable(p) {
   await p.waitForFunction(
-    "!document.querySelector('main').inert && document.querySelector('#storage').textContent==='保存・復元'",
+    "!document.querySelector('main').inert && document.querySelector('#storage').textContent==='セーブ・ロード'",
   );
 }
 
@@ -115,7 +115,7 @@ async function assertOperationLocked(p) {
   assert.equal(await close.isDisabled(),true);
 }
 
-async function download(p, label = 'JSONを書き出す') {
+async function download(p, label = 'セーブデータ(JSON)を保存') {
   const [file] = await Promise.all([
     p.waitForEvent('download'),
     p.getByText(label, { exact: true }).click(),

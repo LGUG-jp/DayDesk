@@ -23,7 +23,7 @@ async function withPage(run) {
     p.on('pageerror', e => errors.push(e.message));
     await p.clock.install({ time: new Date('2026-12-22T08:28:00+09:00') });
     await p.clock.pauseAt(new Date('2026-12-22T08:29:00+09:00'));
-    const stable = () => p.waitForFunction("!document.querySelector('main').inert && document.querySelector('#storage').textContent==='保存・復元'", undefined, { polling: 50 });
+    const stable = () => p.waitForFunction("!document.querySelector('main').inert && document.querySelector('#storage').textContent==='セーブ・ロード'", undefined, { polling: 50 });
     await p.goto(url);
     await stable();
     if (await p.locator('#welcome-start').isVisible()) await p.locator('#welcome-start').click();

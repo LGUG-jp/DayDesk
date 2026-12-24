@@ -64,7 +64,7 @@ async function waitSaved(page) {
   await page.waitForFunction(
     () =>
       !document.querySelector('main').inert &&
-      document.querySelector('#storage').textContent === '保存・復元',
+      document.querySelector('#storage').textContent === 'セーブ・ロード',
   );
 }
 
@@ -165,7 +165,7 @@ async function main() {
     assert.match(bodyText, /カウントダウン/);
     assert.match(bodyText, /今日の完了/);
     assert.match(bodyText, /データはこのブラウザに保存されます。/);
-    assert.match(bodyText, /保存・復元/);
+    assert.match(bodyText, /セーブ・ロード/);
     assert.match(bodyText, /JSON/);
     assert.doesNotMatch(bodyText, /経験値|成長するよ|レベルアップ/);
 
@@ -291,13 +291,13 @@ async function main() {
     await p.locator('#storage').click();
     const [dl] = await Promise.all([
       p.waitForEvent('download'),
-      p.getByRole('button', { name: 'JSONを書き出す', exact: true }).click(),
+      p.getByRole('button', { name: 'セーブデータ(JSON)を保存', exact: true }).click(),
     ]);
     const exported = JSON.parse(await fs.readFile(await dl.path(), 'utf8'));
     assert.doesNotMatch(JSON.stringify(exported), /welcome/i);
     // 空データで復元して再読込してもウェルカムは自動再表示されない
     const emptyDoc = await p.evaluate(() => PaletteData.empty());
-    await p.getByLabel('復元するJSON').setInputFiles({
+    await p.getByLabel('ロードするデータ(JSON)を選択').setInputFiles({
       name: 'empty.json',
       mimeType: 'application/json',
       buffer: Buffer.from(JSON.stringify(emptyDoc)),
