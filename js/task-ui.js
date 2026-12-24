@@ -16,24 +16,40 @@ function taskControls({getDoc, commit, button}) {
     box.replaceChildren();
     return box;
   }
+  function choiceButtons(key, current, onSelect) {
+    const group = element('div', '', 'task-choice-group');
+    const labels = key==='progress' ? statuses : [...weights, '未設定'];
+    labels.forEach((label, i) => {
+      const value = i===4 ? null : i;
+      const b = button(label, () => onSelect(value, b, group));
+      b.className = 'task-choice';
+      b.setAttribute('aria-pressed', String(current===value));
+      if (key==='progress') {
+        const dot = element('span', '', 'status-dot status-'+i);
+        dot.setAttribute('aria-hidden', 'true');
+        b.prepend(dot);
+      } else if (value!==null) {
+        const icon=weightIcon(value);
+        icon.setAttribute('aria-hidden','true'); // The adjacent text already names this choice.
+        b.prepend(icon);
+      }
+      group.append(b);
+    });
+    return group;
+  }
   function choose(t, key) {
     const id=t.id, selector=key==='progress'?'.task-progress':'.task-weight';
     const box = contents(key==='progress'?'進捗状況':'タスクの重さ');
-    const labels=key==='progress'?statuses:[...weights,'未設定'];
-    labels.forEach((label,i)=>{
-      const value=i===4?null:i;
-      const b=button(label,()=>{
-        const live=activeTask(id)?.t;
-        if(!live || live[key]===value) { dialog.close(); focusRow(id,selector); return; }
-        if(key==='progress' && value===2) PaletteBadges.fact(getDoc(),'hold');
-        live[key]=value; live.updated=new Date().toISOString();
-        finish(id,selector);
-      });
-      b.setAttribute('aria-pressed',String(t[key]===value));
-      if(key==='weight' && value!==null) b.prepend(weightIcon(value));
-      box.append(b);
+    const taskName = element('p', t.name, 'task-dialog-name');
+    const group = choiceButtons(key, t[key], value => {
+      const live=activeTask(id)?.t;
+      if(!live || live[key]===value) { dialog.close(); focusRow(id,selector); return; }
+      if(key==='progress' && value===2) PaletteBadges.fact(getDoc(),'hold');
+      live[key]=value; live.updated=new Date().toISOString();
+      finish(id,selector);
     });
-    box.querySelector('[aria-pressed=true]')?.focus();
+    box.append(taskName, group);
+    group.querySelector('[aria-pressed=true]')?.focus();
   }
   function edit(t) {
     const box=contents('タスクの編集'), form=document.createElement('form');
@@ -42,9 +58,22 @@ function taskControls({getDoc, commit, button}) {
       const label=element('label',caption), input=document.createElement('input');
       input.type=type; input.value=value; label.append(input); form.append(label); return input;
     };
-    const id=t.id, oldName=t.name.trim(), oldDue=t.due;
+    const id=t.id, oldName=t.name.trim(), oldDue=t.due, oldProgress=t.progress, oldWeight=t.weight;
+    let selectedProgress=oldProgress, selectedWeight=oldWeight;
     const name=field('タスク名','text',t.name), due=field('締め切り（任意）','date',oldDue||'');
     name.required=true; due.min=PaletteTasks.DUE_MIN; due.max=PaletteTasks.DUE_MAX;
+    const choiceField=(caption,key,current,onChange)=>{
+      const fs=element('fieldset','','task-choice-field');
+      fs.append(element('legend',caption));
+      const group=choiceButtons(key,current,(value,clicked,container)=>{
+        onChange(value);
+        container.querySelectorAll('button').forEach(btn=>btn.setAttribute('aria-pressed',String(btn===clicked)));
+      });
+      fs.append(group);
+      form.append(fs);
+    };
+    choiceField('進捗状況','progress',selectedProgress,v=>{selectedProgress=v;});
+    choiceField('タスクの重さ','weight',selectedWeight,v=>{selectedWeight=v;});
     const err=element('p','','task-error'); err.setAttribute('role','alert');
     const setError=(input,text)=>{
       name.removeAttribute('aria-invalid'); due.removeAttribute('aria-invalid');
@@ -59,7 +88,7 @@ function taskControls({getDoc, commit, button}) {
     name.addEventListener('keydown',e=>{
       if(e.key==='Enter' && (composing || e.isComposing || e.keyCode===229)) guardEnter();
     });
-    const save=element('button','保存'); form.append(err,save);
+    const save=element('button','保存'); save.type='submit'; form.append(err,save);
     form.onsubmit=e=>{
       e.preventDefault();
       // Implicit Enter submissions can also identify the Save button as submitter.
@@ -74,10 +103,17 @@ function taskControls({getDoc, commit, button}) {
       const live=activeTask(id)?.t;
       const changeName=live && newName!==oldName && newName!==live.name;
       const changeDue=live && newDue!==oldDue && newDue!==live.due;
-      if(!changeName && !changeDue){dialog.close();focusRow(id);return;}
+      const changeProgress=live && selectedProgress!==oldProgress && selectedProgress!==live.progress;
+      const changeWeight=live && selectedWeight!==oldWeight && selectedWeight!==live.weight;
+      if(!changeName && !changeDue && !changeProgress && !changeWeight){dialog.close();focusRow(id);return;}
       // A replaced document can contain different values in fields we did not edit.
       if(changeName) live.name=newName;
       if(changeDue) live.due=newDue;
+      if(changeProgress){
+        if(selectedProgress===2) PaletteBadges.fact(getDoc(),'hold');
+        live.progress=selectedProgress;
+      }
+      if(changeWeight) live.weight=selectedWeight;
       live.updated=new Date().toISOString();
       finish(id);
     };
@@ -122,6 +158,7 @@ function taskControls({getDoc, commit, button}) {
     weight.append(t.weight===null?'◇':weightIcon(t.weight));
     const grip=control('並び替え（上下キーでも移動）',()=>{
       const box=contents('並び替え'), rows=PaletteTasks.active(getDoc()), pos=rows.findIndex(x=>x.id===t.id);
+      box.append(element('p',t.name,'task-dialog-name'));
       for(const [label,delta] of [['上へ',-1],['下へ',1]]){
         const b=button(label,()=>{dialog.close();shift(t,delta);});
         b.disabled=pos<0 || !rows[pos+delta];box.append(b);

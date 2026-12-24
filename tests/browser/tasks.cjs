@@ -61,9 +61,28 @@ async function run(ctx) {
   await p.getByLabel('締め切り（任意）').fill('2028-02-29');
   await p.getByRole('button', { name: '保存', exact: true }).click();
   await row.locator('.task-progress').click();
+  assert.equal(await p.locator('#contents .task-dialog-name').innerText(), '会議 <付箋>');
   await p.getByRole('button', { name: '回答待ち', exact: true }).click();
   await row.locator('.task-weight').click();
-  await p.getByRole('button', { name: 'ヘビー', exact: false }).first().click();
+  assert.equal(await p.locator('#contents .task-dialog-name').innerText(), '会議 <付箋>');
+  await p.getByRole('button', { name: 'ヘビー', exact: true }).click();
+  // Edit dialog: cancel discards progress/weight changes, save commits them together.
+  await row.locator('.name').click();
+  await p.getByRole('button', { name: '保留中', exact: true }).click();
+  await p.getByRole('button', { name: 'ライト', exact: true }).click();
+  await close();
+  assert.match(await row.locator('.task-progress').getAttribute('title'), /回答待ち/);
+  assert.match(await row.locator('.task-weight').getAttribute('title'), /ヘビー/);
+  await row.locator('.name').click();
+  await p.getByRole('button', { name: '着手中', exact: true }).click();
+  await p.getByRole('button', { name: 'ミドル', exact: true }).click();
+  await p.getByRole('button', { name: '保存', exact: true }).click();
+  assert.match(await row.locator('.task-progress').getAttribute('title'), /着手中/);
+  assert.match(await row.locator('.task-weight').getAttribute('title'), /ミドル/);
+  await row.locator('.name').click();
+  await p.getByRole('button', { name: '回答待ち', exact: true }).click();
+  await p.getByRole('button', { name: 'ヘビー', exact: true }).click();
+  await p.getByRole('button', { name: '保存', exact: true }).click();
   const weight = await row.locator('.weight-icon img').getAttribute('src');
   await p.locator('#guide').click();
   await p.getByLabel('重さのテーマ').selectOption({ index: 1 });
@@ -233,6 +252,25 @@ async function reviewRegressions(ctx) {
   await p.getByRole('button', { name: '保存', exact: true }).click();
   await ready();
   assert.equal(await p.evaluate(() => window.writes), 0, 'no-op edit wrote a new version');
+  // A selected choice is a draft, not a write or a badge award. Returning to null/zero is a no-op.
+  const choice = name => p.getByRole('dialog').getByRole('button', {name, exact:true});
+  const stored = () => p.evaluate(async () => {
+    const db = await PaletteStore.open();
+    try { return JSON.parse((await PaletteStore.read(db)).json); } finally { db.close(); }
+  });
+  await row.locator('.name').click();
+  await choice('保留中').click(); await choice('ライト').click();
+  await choice('未着手').click(); await choice('未設定').click();
+  await choice('保存').click(); await ready();
+  assert.equal(await p.evaluate(() => window.writes), 0);
+  assert.ok(!(await stored()).badgeFacts.some(f => f.kind === 'hold'));
+  await row.locator('.name').click();
+  await choice('保留中').click(); await choice('ライト').click();
+  await choice('保存').click(); await ready();
+  assert.equal(await p.evaluate(() => window.writes), 1);
+  const committed = await stored();
+  assert.deepEqual([committed.items[0].progress, committed.items[0].weight], [2, 0]);
+  assert.equal(committed.badgeFacts.filter(f => f.kind === 'hold').length, 1);
   // Capture handlers from the rendered document, then replace it through the real restore UI.
   await row.locator('.task-progress').click();
   await p.getByRole('button', { name: '回答待ち', exact: true }).evaluate(b => { window.applyOldProgress = b.onclick; });
@@ -246,6 +284,7 @@ async function reviewRegressions(ctx) {
   const fixture = await p.evaluate(raw => {
     const doc = PaletteData.parse(raw);
     doc.items[0].due = '2028-02-29';
+    doc.items[0].weight = 3;
     PaletteData.action(doc, doc.items[1].id, 'hide', new Date('2000-01-01T12:00:00'));
     PaletteData.action(doc, doc.items[2].id, 'hide');
     return JSON.stringify(doc);
@@ -262,6 +301,7 @@ async function reviewRegressions(ctx) {
   assert.equal(await row.locator('.name').innerText(), '架空 A 改');
   assert.match(await row.locator('.task-progress').getAttribute('title'), /回答待ち/);
   await row.locator('.name').click();
+  assert.equal(await choice('超ヘビー').getAttribute('aria-pressed'), 'true', 'stale edit overwrote the restored weight');
   let dueInput = p.getByLabel('締め切り（任意）');
   assert.equal(await dueInput.inputValue(), '2028-02-29', 'untouched due date from restored doc was overwritten');
   assert.equal(await dueInput.getAttribute('min'), '0001-01-01');
@@ -270,7 +310,7 @@ async function reviewRegressions(ctx) {
   let writes = await p.evaluate(() => window.writes);
   await p.getByRole('dialog').getByLabel('タスク名').evaluate(el => {
     el.value = '変換中';
-    const save = el.form.querySelector('button');
+    const save = el.form.querySelector('button[type=submit]');
     el.dispatchEvent(new CompositionEvent('compositionstart'));
     el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }));
     // Implicit Enter can submit through the default Save button.
