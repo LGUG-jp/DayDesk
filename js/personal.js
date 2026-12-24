@@ -397,9 +397,11 @@ const readCommittedGrowth = (() => {
       dialog.scrollTop = scrollTop;
       (previousFocus?.isConnected ? previousFocus : box.querySelector('input'))?.focus({preventScroll:true});
     });
-    actions.append(cancel, button('削除する', () => {
+    const del = button('削除する', () => {
       if (dialog.open && actions.isConnected) remove();
-    }));
+    });
+    del.className = 'task-danger';
+    actions.append(cancel, del);
     box.replaceChildren(element('p', savedName), actions);
     cancel.focus();
   }

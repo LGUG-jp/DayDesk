@@ -58,6 +58,18 @@ async function run(ctx) {
   assert.equal(await counts(), 1);
   const row = p.locator('#tasks .entry').first();
   await row.locator('.name').click();
+  assert.deepEqual(
+    await p.locator('.task-choice-field').nth(1).locator('button').allTextContents(),
+    ['未設定', 'ライト', 'ミドル', 'ヘビー', '超ヘビー'],
+  );
+  assert.deepEqual(
+    await p.locator('.task-editor .task-actions button').allTextContents(),
+    ['今日はしない', '削除…', '保存'],
+  );
+  assert.ok(await p.locator('.task-editor .task-actions button').evaluateAll(([a, b, c]) => {
+    const [ra, rb, rc] = [a, b, c].map(el => el.getBoundingClientRect());
+    return rb.left - ra.right > 0 && rc.left - rb.right > 0 && Math.abs(ra.top - rc.top) < 2;
+  }));
   await p.getByLabel('締め切り（任意）').fill('2028-02-29');
   await p.getByRole('button', { name: '保存', exact: true }).click();
   assert.equal(await row.evaluate(r => r.querySelector('.task-progress')?.nextElementSibling === r.querySelector('.task-weight')), true);

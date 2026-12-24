@@ -18,14 +18,15 @@ function taskControls({getDoc, commit, button, confirmEditorDelete}) {
   }
   function choiceButtons(key, current, onSelect) {
     const group = element('div', '', 'task-choice-group');
-    const labels = key==='progress' ? statuses : [...weights, '未設定'];
-    labels.forEach((label, i) => {
-      const value = i===4 ? null : i;
+    const items = key==='progress'
+      ? statuses.map((label, value) => ({ label, value }))
+      : [{ label: '未設定', value: null }, ...weights.map((label, value) => ({ label, value }))];
+    items.forEach(({ label, value }) => {
       const b = button(label, () => onSelect(value, b, group));
       b.className = 'task-choice';
       b.setAttribute('aria-pressed', String(current===value));
       if (key==='progress') {
-        const dot = element('span', '', 'status-dot status-'+i);
+        const dot = element('span', '', 'status-dot status-'+value);
         dot.setAttribute('aria-hidden', 'true');
         b.prepend(dot);
       } else if (value!==null) {
@@ -88,7 +89,7 @@ function taskControls({getDoc, commit, button, confirmEditorDelete}) {
     name.addEventListener('keydown',e=>{
       if(e.key==='Enter' && (composing || e.isComposing || e.keyCode===229)) guardEnter();
     });
-    const save=element('button','保存'); save.type='submit'; form.append(err,save);
+    const save=element('button','保存','plan-submit task-save'); save.type='submit';
     form.onsubmit=e=>{
       e.preventDefault();
       // Implicit Enter submissions can also identify the Save button as submitter.
@@ -118,11 +119,7 @@ function taskControls({getDoc, commit, button, confirmEditorDelete}) {
       finish(id);
     };
     const actions=element('div','','task-actions');
-    actions.append(button('今日はしない',()=>{
-      const live=activeTask(id);
-      if(!live){dialog.close();return;}
-      PaletteData.action(live.doc,id,'hide');PaletteBadges.fact(live.doc,'defer');finish(id);
-    }), button('削除…',()=>{
+    const del=button('削除…',()=>{
       const live=activeTask(id);
       if(!live){dialog.close();return;}
       confirmEditorDelete('タスクを削除しますか？',live.t.name,()=>activeTask(id),()=>{
@@ -130,8 +127,15 @@ function taskControls({getDoc, commit, button, confirmEditorDelete}) {
         if(!current){dialog.close();return;}
         PaletteTasks.remove(current.doc,current.t);finish(id);
       });
-    }));
-    box.append(form,actions);name.focus();
+    });
+    del.className='task-danger';
+    actions.append(button('今日はしない',()=>{
+      const live=activeTask(id);
+      if(!live){dialog.close();return;}
+      PaletteData.action(live.doc,id,'hide');PaletteBadges.fact(live.doc,'defer');finish(id);
+    }), del, save);
+    form.append(err,actions);
+    box.append(form);name.focus();
   }
   const bindGrip=listReorder(list,()=>PaletteTasks.active(getDoc()),(id,pos)=>{
     if(PaletteTasks.move(getDoc(),id,pos)){PaletteBadges.fact(getDoc(),'move');commit();focusRow(id,'.task-grip');}
