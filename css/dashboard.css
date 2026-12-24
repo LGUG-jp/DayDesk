@@ -138,8 +138,9 @@ dialog::backdrop { background:#26361c66 }
 #tasks .drop-before, #tasks .drop-after, #routines .drop-before, #routines .drop-after { position:relative }
 #tasks .drop-before::before, #tasks .drop-after::after,
 #routines .drop-before::before, #routines .drop-after::after {
-  content:""; position:absolute; inset-inline:4px; height:3px;
-  background:var(--focus); border-radius:999px; pointer-events:none; z-index:1;
+  /* A border stays visible in forced colors, where painted backgrounds merge. */
+  content:""; position:absolute; inset-inline:4px; height:0;
+  border-top:3px solid var(--focus); border-radius:999px; pointer-events:none; z-index:1;
 }
 #tasks .drop-before::before, #routines .drop-before::before { top:-1.5px }
 #tasks .drop-after::after, #routines .drop-after::after { bottom:-1.5px }
@@ -155,6 +156,7 @@ dialog::backdrop { background:#26361c66 }
 #contents .task-error { margin:0; color:var(--urgent); font-size:var(--small); font-weight:bold }
 #contents .task-error:empty { display:none }
 #contents .task-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
+#contents .task-editor .task-actions { column-gap:clamp(4px,1.6vw,8px) }
 #contents .task-actions .task-save { margin-left:auto }
 #contents .task-danger { background:#fdecec; border-color:#c96d68; color:#8f241e }
 #contents .task-danger:hover:enabled { background:#f9d8d6 }

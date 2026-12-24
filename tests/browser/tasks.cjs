@@ -66,10 +66,14 @@ async function run(ctx) {
     await p.locator('.task-editor .task-actions button').allTextContents(),
     ['今日はしない', '削除…', '保存'],
   );
-  assert.ok(await p.locator('.task-editor .task-actions button').evaluateAll(([a, b, c]) => {
-    const [ra, rb, rc] = [a, b, c].map(el => el.getBoundingClientRect());
-    return rb.left - ra.right > 0 && rc.left - rb.right > 0 && Math.abs(ra.top - rc.top) < 2;
-  }));
+  for (const width of [320, 1536]) {
+    await p.setViewportSize({ width, height: 720 });
+    assert.ok(await p.locator('.task-editor .task-actions button').evaluateAll(([a, b, c]) => {
+      const [ra, rb, rc] = [a, b, c].map(el => el.getBoundingClientRect());
+      return ra.left >= 0 && rb.left > ra.right && rc.left > rb.right && rc.right <= innerWidth &&
+        Math.abs(ra.top - rb.top) < 2 && Math.abs(ra.top - rc.top) < 2;
+    }), 'all three actions must fit on one line at width ' + width);
+  }
   await p.getByLabel('締め切り（任意）').fill('2028-02-29');
   await p.getByRole('button', { name: '保存', exact: true }).click();
   assert.equal(await row.evaluate(r => r.querySelector('.task-progress')?.nextElementSibling === r.querySelector('.task-weight')), true);
