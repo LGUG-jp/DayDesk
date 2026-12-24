@@ -31,6 +31,7 @@ const PaletteRoutines = (() => {
     }
     return null;
   }
+  const maxHeldDates = D.maxHeldDates || 2000;
   function reserve(t, spans, today) {
     const all = [...(t.heldDates || []).filter(([, hi]) => hi >= today), ...spans];
     all.sort((a, b) => a[0].localeCompare(b[0]));
@@ -40,14 +41,25 @@ const PaletteRoutines = (() => {
       if (tail && (lo <= tail[1] || C.plus(tail[1], 1) === lo)) tail[1] = later(tail[1], hi);
       else merged.push([lo, hi]);
     }
+    if (merged.length > maxHeldDates) {
+      merged[maxHeldDates - 1][1] = merged.at(-1)[1];
+      merged.length = maxHeldDates;
+    }
     if (merged.length) t.heldDates = merged;
     else delete t.heldDates;
   }
   function slots(t, from, end) {
     if (from > end) return [];
-    if (t.frequency === 'daily') return [[from, end]];
+    if (t.frequency === 'daily' || (t.frequency === 'weekly' && t.weekdays.length === 7))
+      return [[from, end]];
     const spans = [];
-    for (let n = C.nominal(t, from); n && n <= end; n = C.nominal(t, C.plus(n, 1))) spans.push([n, n]);
+    for (let n = C.nominal(t, from); n && n <= end; n = C.nominal(t, C.plus(n, 1))) {
+      if (spans.length + 1 >= maxHeldDates) {
+        spans.push([n, end]);
+        break;
+      }
+      spans.push([n, n]);
+    }
     return spans;
   }
   function preserveFuture(t, today) {

@@ -49,7 +49,7 @@ const PaletteWelcomeModel = (() => {
 
   function scopeFor(pathname = '/') {
     const raw = typeof pathname === 'string' && pathname ? pathname : '/';
-    return raw.replace(/\/index\.html$/i, '/');
+    return raw.replace(/\/index\.html$/i, '/').toLowerCase();
   }
 
   function storageKey(pathname = '/') {

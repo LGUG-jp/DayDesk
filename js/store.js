@@ -19,8 +19,10 @@ const PaletteStore = (() => {
       q.onblocked = () => reject(Error('他のタブを閉じて再試行してください。'));
     });
   }
-  // ディレクトリURLと index.html は同じ保存先。別の配布フォルダは独立。
-  const key = location.pathname.replace(/\/index\.html$/i, '/');
+  // ディレクトリURLと index.html、および大文字・小文字の揺れは同じ保存先。別の配布フォルダは独立。
+  const scope = (pathname = location.pathname) =>
+    pathname.replace(/\/index\.html$/i, '/').toLowerCase();
+  const key = scope();
   function transaction(db, expected, next) {
     const write = next !== undefined;
     return new Promise((resolve, reject) => {
@@ -58,6 +60,7 @@ const PaletteStore = (() => {
   }
   return {
     open,
+    scope,
     closed: (db) => !db || disconnected.has(db),
     read: (db) => transaction(db),
     write: (db, revision, json) => transaction(db, revision, json),

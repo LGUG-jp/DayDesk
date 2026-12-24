@@ -353,7 +353,7 @@ async function main() {
     await p.locator('#add input').press('Enter');
     await waitSaved(p);
     await p.evaluate(() => {
-      localStorage.removeItem('TaskPalette-welcome-seen:' + location.pathname.replace(/\/index\.html$/i, '/'));
+      localStorage.removeItem(PaletteWelcomeModel.storageKey(location.pathname));
     });
     await p.reload();
     await waitSaved(p);
@@ -399,7 +399,7 @@ async function main() {
     // #13 連携・重複防止フック確認（既存保存ダイアログ展開中・data-palette-overlay・registerBlocker・Space起動→Enter閉じ）
     await p.locator('#storage').click();
     const blockedByStorageDialog = await p.evaluate(() => {
-      localStorage.removeItem('TaskPalette-welcome-seen:' + location.pathname.replace(/\/index\.html$/i, '/'));
+      localStorage.removeItem(PaletteWelcomeModel.storageKey(location.pathname));
       return PaletteWelcome.maybeAutoOpen();
     });
     assert.equal(blockedByStorageDialog, false, 'must not overlap open storage dialog');
@@ -408,7 +408,7 @@ async function main() {
     const hookResult = await p.evaluate(() => {
       const events = [];
       const offState = PaletteWelcome.onStateChange((d) => events.push(d));
-      localStorage.removeItem('TaskPalette-welcome-seen:' + location.pathname.replace(/\/index\.html$/i, '/'));
+      localStorage.removeItem(PaletteWelcomeModel.storageKey(location.pathname));
       // ブロッカー登録中は自動表示を抑制する
       const freshStateBlocked = (() => {
         const offBlock = PaletteWelcome.registerBlocker('growth-hint', () => true);

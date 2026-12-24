@@ -72,6 +72,12 @@ ZIPの直下に `index.html` があり、`css/`・`js/`・`assets/` の許可リ
 
 特に `.webp` のMIME設定がない場合、達成演出の素材がHTTP 404.3となることがあります。`.md` の帰属文書は静的に同梱するものですが、アプリから実行時に取得しません。運用上の必要がない限り、これを理由に公開サイト全体のMIME設定を拡大しません。
 
+- **セキュリティヘッダー（推奨・多層防御）**：既存サイトへの影響がない範囲で、対象ディレクトリのHTTPレスポンスヘッダーに以下を設定すると多層防御になります（`index.html` に `<meta>` 形式で CSP を記載すると `file://` 直接起動時に `'self'` が拒否されるブラウザーがあるため、HTTP 配信側のヘッダーで設定します）。
+  - `X-Content-Type-Options: nosniff`
+  - `Referrer-Policy: no-referrer`
+  - `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; object-src 'none'; form-action 'self'`
+- **同一オリジン分離の前提**：ブラウザーの同一オリジンポリシー（Same-Origin Policy）上、同じホスト名・ポート配下に他のWebアプリが相乗りしている場合、他アプリ側のスクリプトから同じオリジンの IndexedDB / `localStorage` にアクセスされ得ます。庁内の他アプリとの分離を重視する場合は、専用ホスト名・専用ポート等での配信を検討してください。
+
 参照：[Microsoft Learn：静的コンテンツのMIMEマッピング](https://learn.microsoft.com/ja-jp/iis/configuration/system.webServer/staticContent/mimemap)・[既定のドキュメント](https://learn.microsoft.com/ja-jp/iis/configuration/system.webServer/defaultdocument/)。
 
 ## 3. 展開・更新（IIS管理者のPowerShell）
@@ -190,7 +196,7 @@ try {
 ## 5. 端末内データの注意
 
 - TaskPaletteの利用者データはIISサーバー上ではなく、それぞれのブラウザー・プロファイルのIndexedDBに保存されます。配布用ZIPには利用者のJSONや保存領域は入っていません。同じURL・同じブラウザー・同じプロファイルを使って更新する場合、静的ファイルの交換そのものは保存データの削除操作ではありません。
-- HTTP/HTTPS、ホスト名、ポート、パス、ブラウザー、プロファイルを変えると別の保存領域になり得ます。同じディレクトリURL（末尾スラッシュあり）とその `index.html` はアプリで同じパスに正規化しますが、HTTPSへの切替や別サブディレクトリへの移動は自動データ移行ではありません。
+- HTTP/HTTPS、ホスト名、ポート、パス、ブラウザー、プロファイルを変えると別の保存領域になり得ます。同じディレクトリURL（末尾スラッシュあり）とその `index.html`、および大文字・小文字の表記揺れ（例：`/TaskPalette/` と `/taskpalette/`）はアプリで小文字パスに正規化して同一保存先として扱いますが、案内URLの表記は1通りに統一することを推奨します。HTTPSへの切替や別サブディレクトリへの移動は自動データ移行ではありません。
 - 更新・移動・切り戻し前には「保存・復元」→「JSONを書き出す」で各利用者がバックアップを取り、未保存・対処の警告がないことを確認してからタブを閉じてください。JSONは個人のメモ・タスク・履歴を含む平文のため、公開領域・共用フォルダー・Gitに置かず、本人がアクセス権を確認した場所に保存します。
 - URLを変えるときは旧URLでJSONを書き出し、新URL（移行先）で現在のデータも退避したうえでJSONを復元します。件数・日付・設定を確認してから旧版利用を終了します。
 

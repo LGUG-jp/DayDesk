@@ -195,3 +195,54 @@ test('old routines and derived next timestamps remain readable at both calendar 
     `], {cwd: require('node:path').join(__dirname, '..'), env: {...process.env,TZ:timezone}, stdio:'pipe'});
   }
 });
+
+test('parse rejects unknown properties, __proto__ own properties, excessive heldDates, and oversized JSON', () => {
+  const d = D.empty(), now = new Date('2026-12-20T12:00:00.000Z');
+  const t = D.create(d, 'task', 'タスク', now);
+  D.action(d, t.id, 'complete', now);
+  d.events.at(-1).celebration = { draw: 'normal', milestone: null };
+  const r = D.create(d, 'routine', 'ルーチン', now);
+  D.create(d, 'countdown', '予定', now);
+  D.quoteAdd(d, '架空の一言', now);
+  d.settings.routineOrder = { day: D.day(now), ids: [r.id] };
+  assert.deepEqual(D.parse(JSON.stringify(d)), d);
+
+  for (const mutate of [
+    (x) => (x.extra = 1),
+    (x) => (x.settings.extra = true),
+    (x) => (x.settings.routineOrder.extra = 1),
+    (x) => (x.items[0].extra = 'x'),
+    (x) => (x.items[1].extra = 'x'),
+    (x) => (x.items[2].extra = 'x'),
+    (x) => (x.events[0].extra = 'x'),
+    (x) => (x.events[1].celebration.extra = 'x'),
+    (x) => (x.quotes[0].extra = 'x'),
+  ]) {
+    const bad = structuredClone(d);
+    mutate(bad);
+    assert.throws(() => D.parse(JSON.stringify(bad)));
+  }
+
+  // Raw JSON containing "__proto__" own properties is rejected without polluting Object.prototype.
+  const protoRaw = '{"format":"TaskPalette","version":1,"items":[],"events":[],"note":"","settings":{"theme":"standard","privateMode":false,"__proto__":{"polluted":true}}}';
+  assert.throws(() => D.parse(protoRaw));
+  assert.equal(({}).polluted, undefined);
+
+  // Unknown future versions still report unsupported version even with new top-level keys.
+  assert.throws(
+    () => D.parse(JSON.stringify({ ...D.empty(), version: 2, futureField: true })),
+    /未対応のデータ版/,
+  );
+
+  // Excessive heldDates array is rejected.
+  const tooManyHeld = structuredClone(d);
+  const baseMs = Date.UTC(2030, 0, 1);
+  tooManyHeld.items[1].heldDates = Array.from({ length: D.maxHeldDates + 1 }, (_, i) => {
+    const day = new Date(baseMs + i * 2 * 86400000).toISOString().slice(0, 10);
+    return [day, day];
+  });
+  assert.throws(() => D.parse(JSON.stringify(tooManyHeld)));
+
+  // Oversized JSON payload is rejected before parsing.
+  assert.throws(() => D.parse(' '.repeat(D.maxBytes + 1)));
+});

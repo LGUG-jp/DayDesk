@@ -35,7 +35,7 @@ const readCommittedGrowth = (() => {
     noteTimer;
   // A hide request takes effect synchronously, even before IndexedDB commits. This
   // location-scoped marker contains no plan data; clear only our own generation.
-  const maskKey='TaskPalette-pending-mask:'+location.pathname.replace(/\/index\.html$/i,'/');
+  const maskKey='TaskPalette-pending-mask:'+S.scope();
   let maskToken, peerMaskEpoch=0;
   // Propagate only hiding. A tab that may be shared must never be revealed by
   // another tab. Do not save stale documents or adopt the other tab's token.
@@ -89,7 +89,7 @@ const readCommittedGrowth = (() => {
     };
   }
   try {
-    channel = new BroadcastChannel('TaskPalette-completion:' + location.pathname.replace(/\/index\.html$/i,'/'));
+    channel = new BroadcastChannel('TaskPalette-completion:' + S.scope());
     channel.onmessage = e => { peerChange = true; peerReplacement ||= e.data==='restored'; refreshPeer(); };
   } catch { /* Reload still reads committed data if browser policy blocks the channel. */ }
   function canRefresh() {
@@ -539,6 +539,10 @@ const readCommittedGrowth = (() => {
         const file = input.files[0];
         if (!file) {
           preview.textContent = '';
+          return;
+        }
+        if (file.size > D.maxBytes) {
+          preview.textContent = '復元しませんでした。ファイルサイズが大きすぎます。';
           return;
         }
         const result = D.parse(await file.text());

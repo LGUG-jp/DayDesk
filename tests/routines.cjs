@@ -392,3 +392,16 @@ test('undo on a previously advanced date removes just its reservation after a ru
    const x=structuredClone(d);x.items[0].heldDates=invalid;assert.throws(()=>D.parse(JSON.stringify(x)));
  }
 });
+test('editing a routine with a far-future through bounds heldDates without freezing and stays parseable',()=>{
+ const at=date('2026-12-22T10:00');
+ for(const weekdays of [[0,1,2,3,4,5,6],[1,3,5]]){
+   const d=D.empty(), t=R.add(d,'遠未来',{...C.defaults(),frequency:'weekly',weekdays},at);
+   t.through='9999-12-31';
+   const started=Date.now();
+   assert.ok(R.edit(t,'遠未来',{...C.defaults(),frequency:'monthly',monthDay:1},at));
+   assert.ok(Date.now()-started<1000,'edit with far-future through must stay bounded');
+   assert.ok(t.heldDates.length<=D.maxHeldDates);
+   if(weekdays.length===7) assert.deepEqual(t.heldDates,[['2026-12-22','9999-12-31']]);
+   assert.deepEqual(D.parse(JSON.stringify(d)),d);
+ }
+});

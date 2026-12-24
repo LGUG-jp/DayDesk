@@ -12,6 +12,20 @@ const PaletteData = (() => {
     if (!ok) throw Error('データの形式・参照・履歴が正しくありません。');
   };
   const obj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+  const keys = (o, allowed) => Object.keys(o).every((k) => allowed.includes(k));
+  const maxBytes = 50 * 1024 * 1024;
+  const maxHeldDates = 2000;
+  const docKeys = ['format', 'version', 'items', 'events', 'note', 'settings', 'quotes', 'badgeAwards', 'badgeFacts'];
+  const settingsKeys = ['theme', 'privateMode', 'animations', 'showGrowth', 'showGrowthHints', 'introducedGrowthHints', 'usedGrowthHints', 'routineOrder'];
+  const routineOrderKeys = ['day', 'ids'];
+  const baseItemKeys = ['id', 'kind', 'name', 'created', 'updated', 'order', 'deletedAt'];
+  const taskKeys = [...baseItemKeys, 'priority', 'progress', 'weight', 'due'];
+  const countdownKeys = [...baseItemKeys, 'date', 'iconId'];
+  const routineKeys = [...baseItemKeys, 'frequency', 'time', 'weekdays', 'monthDay', 'month', 'next', 'starts', 'through', 'armed', 'heldDates', 'holidayMode', 'holidays', 'weekend', 'lastReason'];
+  const baseEventKeys = ['id', 'target', 'op', 'at', 'day', 'name', 'occurrence', 'undoOf'];
+  const completeEventKeys = [...baseEventKeys, 'localTime', 'celebration', 'weight', 'frequencyAtCompletion'];
+  const celebrationKeys = ['draw', 'milestone'];
+  const quoteKeys = ['id', 'text'];
   const id = (x) => typeof x === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(x);
   const date = (x) =>
     typeof x === 'string' &&
@@ -184,6 +198,7 @@ const PaletteData = (() => {
     for (const e of d.events) {
       check(
         obj(e) &&
+          keys(e, e.op === 'complete' ? completeEventKeys : baseEventKeys) &&
           id(e.id) &&
           !seen.has(e.id) &&
           !items.has(e.id) &&
@@ -193,7 +208,7 @@ const PaletteData = (() => {
       if (e.localTime !== undefined)
         check(e.op === 'complete' && typeof e.localTime === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(e.localTime));
       if (e.celebration !== undefined)
-        check(e.op === 'complete' && obj(e.celebration));
+        check(e.op === 'complete' && obj(e.celebration) && keys(e.celebration, celebrationKeys));
       if (e.frequencyAtCompletion !== undefined)
         check(e.op === 'complete' && items.get(e.target)?.kind === 'routine' &&
           ['daily','weekly','monthly','quarterly','semiannual','annual'].includes(e.frequencyAtCompletion));
@@ -202,8 +217,7 @@ const PaletteData = (() => {
           (e.weight === null || index(e.weight, 3)));
       seen.add(e.id);
       if (e.op === 'quote-add' || e.op === 'quote-delete') {
-        check(e.name===null && e.occurrence===null && e.undoOf===null &&
-          Object.keys(e).every(key=>['id','target','op','at','day','name','occurrence','undoOf'].includes(key)));
+        check(e.name===null && e.occurrence===null && e.undoOf===null);
         // Stage1 exposed a legacy target-less seam. Preserve its historical
         // XP, but do not infer a customization or invent a phrase from it.
         if(e.target===null) continue;
@@ -304,7 +318,7 @@ const PaletteData = (() => {
       const expected=[...quoteActive], texts=new Set();
       for(let i=0;i<d.quotes.length;i++) {
         const q=d.quotes[i];
-        check(obj(q) && q.id===expected[i] && typeof q.text==='string' &&
+        check(obj(q) && keys(q, quoteKeys) && q.id===expected[i] && typeof q.text==='string' &&
           validQuote(q.text) && q.text===quoteText(q.text) && !texts.has(q.text));
         texts.add(q.text);
         // A seed must keep its canonical text; customization is add/delete,
@@ -340,14 +354,17 @@ const PaletteData = (() => {
     t.updated = iso(now);
   }
   function parse(raw) {
+    check(typeof raw === 'string' && raw.length <= maxBytes);
     const d = JSON.parse(raw);
     check(obj(d) && d.format === 'TaskPalette');
     if (d.version !== 1) throw Error('未対応のデータ版です。');
     check(
-      Array.isArray(d.items) &&
+      keys(d, docKeys) &&
+        Array.isArray(d.items) &&
         Array.isArray(d.events) &&
         typeof d.note === 'string' &&
-        obj(d.settings),
+        obj(d.settings) &&
+        keys(d.settings, settingsKeys),
     );
     check(
       ['standard', 'piyochiku'].includes(d.settings.theme) &&
@@ -362,7 +379,7 @@ const PaletteData = (() => {
     }
     if (d.settings.routineOrder !== undefined) {
       const o=d.settings.routineOrder;
-      check(obj(o)&&date(o.day)&&Array.isArray(o.ids)&&o.ids.every(id)&&new Set(o.ids).size===o.ids.length);
+      check(obj(o)&&keys(o,routineOrderKeys)&&date(o.day)&&Array.isArray(o.ids)&&o.ids.every(id)&&new Set(o.ids).size===o.ids.length);
     }
     const seen = new Set();
     for (const t of d.items) {
@@ -381,7 +398,8 @@ const PaletteData = (() => {
       switch (t.kind) {
         case 'task':
           check(
-            (t.deletedAt === undefined || stamp(t.deletedAt)) &&
+            keys(t, taskKeys) &&
+              (t.deletedAt === undefined || stamp(t.deletedAt)) &&
               index(t.priority, 2) &&
               index(t.progress, 3) &&
               (t.weight === null || index(t.weight, 3)) &&
@@ -390,11 +408,12 @@ const PaletteData = (() => {
           break;
         case 'countdown':
           if (t.iconId === undefined) t.iconId = null;
-          check(date(t.date) && (t.iconId === null || id(t.iconId)));
+          check(keys(t, countdownKeys) && date(t.date) && (t.iconId === null || id(t.iconId)));
           break;
         case 'routine':
+          check(keys(t, routineKeys));
           if(t.heldDates!==undefined) {
-            check(Array.isArray(t.heldDates) && t.heldDates.every((pair,i,all)=>
+            check(Array.isArray(t.heldDates) && t.heldDates.length <= maxHeldDates && t.heldDates.every((pair,i,all)=>
               Array.isArray(pair) && pair.length===2 && pair.every(date) && pair[0]<=pair[1]
               && (!i || all[i-1][1]<pair[0])));
           }
@@ -446,6 +465,6 @@ const PaletteData = (() => {
     }
     return d;
   }
-  return { empty, day, date, stamp, create, action, visit, parse, replay, completed, uid, rewardPose, quotes, quoteFor, quoteText, quoteLimit, quoteAdd, quoteDelete, occurrenceDay };
+  return { empty, day, date, stamp, create, action, visit, parse, replay, completed, uid, rewardPose, quotes, quoteFor, quoteText, quoteLimit, quoteAdd, quoteDelete, occurrenceDay, maxBytes, maxHeldDates };
 })();
 if (typeof module !== 'undefined') module.exports = PaletteData;
