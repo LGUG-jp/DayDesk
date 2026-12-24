@@ -155,9 +155,37 @@ function showAllPlans() {
   });
   $('#contents').replaceChildren(plans.length?list:element('p','該当する項目はありません。'));
 }
+const modeSelect = document.createElement('select');
+modeSelect.id = 'mode';
+modeSelect.setAttribute('aria-label', '表示データ');
+for (const [value, text] of [
+  ['sample', '見本：標準（保存なし）'],
+  ['empty', '見本：0件'],
+  ['many', '見本：100件'],
+  ['long', '見本：長文'],
+  ['personal', '自分のデータ'],
+]) {
+  const opt = element('option', text);
+  opt.value = value;
+  if (value === 'personal') opt.selected = true;
+  modeSelect.append(opt);
+}
+function syncModeExit() {
+  const exit = $('#mode-exit');
+  if (exit) exit.hidden = modeSelect.value === 'personal';
+}
+function modeRow() {
+  const label = element('label', '表示データ ', 'display-option');
+  label.append(modeSelect);
+  return label;
+}
+$('#mode-exit').onclick = () => {
+  modeSelect.value = 'personal';
+  modeSelect.dispatchEvent(new Event('change'));
+};
 function reset() {
-  const mode = $('#mode').selectedIndex;
-  if ($('#mode').value === 'personal') return;
+  const mode = modeSelect.selectedIndex;
+  if (modeSelect.value === 'personal') return;
   const sample = (names,n=names.length) => Array.from({length:[n,0,100,n][mode]},(_,i) =>
     [names[i%names.length], '', names[i%names.length]+' '+(i+1), names[i%names.length]+'（日程と参加者の確認・資料の準備）'.repeat(6)][mode]);
   historyItems = sample(['資料を送付','電話を折り返す','会議室を予約','アンケート集計','通知文を作成','日程調整','メール返信','書類を整理']);
@@ -175,7 +203,7 @@ function reset() {
   counts();
   drawPlans();
 }
-$('#mode').onchange = reset;
+modeSelect.onchange = () => { syncModeExit(); if (dialog.open) dialog.close(); reset(); };
 $('#add').onsubmit = event => {
   event.preventDefault();
   const input = $('#add input');
@@ -210,13 +238,14 @@ $('#history').onclick = () => show('今日の完了',historyItems);
 $('#hidden-list').onclick = () => show('非表示リスト',hiddenItems);
 $('#waiting').onclick = () => show('待機中',waitingItems);
 $('#guide').onclick = () => {
-  show('表示見本',['右上の選択欄で件数を切り替えられます。','タスク名で全文、予定名で80種類のアイコン選択を開きます。','見本の切り替えや再読み込みで入力内容は消えます。']);
+  show('表示設定',['見本モードでは入力内容は保存されません。','自分のデータに戻るには「自分のデータ」を選ぶか、右上の「見本表示中（戻る）」を押してください。']);
   const label = element('label','重さアイコンのテーマ ');
   const select = document.createElement('select');
   ['スタンダード','ぴよちく'].forEach(name => select.append(element('option',name)));
   select.selectedIndex = weightTheme;
   select.onchange = () => { weightTheme = select.selectedIndex; refreshWeights(); };
   label.append(select);
-  $('#contents').append(label);
+  $('#contents').append(label, modeRow());
 };
-if ($('#mode').value !== 'personal') reset();
+syncModeExit();
+if (modeSelect.value !== 'personal') reset();

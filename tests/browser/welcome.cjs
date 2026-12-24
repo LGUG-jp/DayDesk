@@ -276,13 +276,14 @@ async function main() {
     assert.equal(await p.evaluate(() => document.activeElement?.id), 'help');
 
     // 見本モードでも「？」から再表示して×ボタンで閉じられる
+    await p.locator('#guide').click();
     await p.locator('#mode').selectOption({ label: '見本：標準（保存なし）' });
     await helpBtn.click();
     await p.locator('#welcome-dialog').waitFor({ state: 'visible' });
     await p.locator('#welcome-close').click();
     assert.equal(await p.locator('#welcome-dialog').count(), 0);
     assert.equal(await p.evaluate(() => document.activeElement?.id), 'help');
-    await p.locator('#mode').selectOption('personal');
+    await p.locator('#mode-exit').click();
     await waitSaved(p);
 
     // JSONバックアップにウェルカム状態が混入しないこと＆復元しても表示済みが巻き戻らないこと
@@ -489,8 +490,9 @@ async function main() {
       await bp.locator('#add input').fill('保存不可環境の架空タスク');
       await bp.locator('#add input').press('Enter');
       assert.equal(await bp.locator('#tasks .entry').count(), 1);
+      await bp.locator('#guide').click();
       await bp.locator('#mode').selectOption({ label: '見本：標準（保存なし）' });
-      await bp.locator('#mode').selectOption('personal');
+      await bp.locator('#mode-exit').click();
       await bp.evaluate(() => {
         window.dispatchEvent(new Event('focus'));
         window.dispatchEvent(new Event('pageshow'));

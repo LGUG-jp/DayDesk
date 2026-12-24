@@ -261,8 +261,9 @@ async function main() {
     assert.equal((await growth()).totalXP,beforeFailedXP.totalXP+510,'retry commits one completion and the original legendary draw');
     await p.reload();await ready();await count(1);await staticPose('legend');assert.equal(await draws(),0);
     // Isolate display sample changes, then verify model and render restored.
+    await p.locator('#guide').click();
     await p.locator('#mode').selectOption({label:'見本：標準（保存なし）'});
-    await p.locator('#mode').selectOption('personal');await ready();await count(1);await staticPose('legend');
+    await p.locator('#mode-exit').click();await ready();await count(1);await staticPose('legend');
     assert.deepEqual(await geometry(),dims);
     // A stale tab cannot commit its rare selection over a peer's generation.
     await at('2026-12-26T12:00:00+09:00');await ready();await count(0);

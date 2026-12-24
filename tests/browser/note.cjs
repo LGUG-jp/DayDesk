@@ -251,9 +251,10 @@ async function main() {
       await p.setViewportSize({ width: 1920, height: 1080 });
 
       // 9. Mode switch isolates sample memo and preserves personal memo.
+      await p.locator('#guide').click();
       await p.locator('#mode').selectOption({ index: 0 });
       assert.ok((await note.inputValue()).includes('水曜の会議は第2会議室'));
-      await p.locator('#mode').selectOption('personal');
+      await p.locator('#mode-exit').click();
       assert.equal(await note.inputValue(), longLines);
 
       // 10. Optional screenshot with clean synthetic memo content.
