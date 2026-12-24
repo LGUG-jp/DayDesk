@@ -27,7 +27,7 @@ async function serve(req,res){
   let ctx,p,server;
   const errors=[],external=[],failed=[];
   const button=(name,page=p)=>page.getByRole('button',{name,exact:true});
-  const ready=(page=p)=>page.waitForFunction(()=>!document.querySelector('main').inert&&document.querySelector('#storage').textContent==='保存・復元');
+  const ready=(page=p)=>page.waitForFunction(()=>!document.querySelector('main').inert&&document.querySelector('#storage').textContent==='セーブ・ロード');
   const close=(page=p)=>page.keyboard.press('Escape');
   const header=()=>p.locator('.daily');
   const message=()=>p.locator('#message').textContent();
@@ -75,11 +75,11 @@ async function serve(req,res){
     await ready();
   }
   async function backup(){
-    await p.locator('#storage').click();const [dl]=await Promise.all([p.waitForEvent('download'),button('JSONを書き出す').click()]);
+    await p.locator('#storage').click();const [dl]=await Promise.all([p.waitForEvent('download'),button('セーブデータ(JSON)を保存').click()]);
     const doc=JSON.parse(await fs.readFile(await dl.path(),'utf8'));await close();return doc;
   }
   async function restore(doc){
-    await p.locator('#storage').click();await p.getByLabel('復元するJSON').setInputFiles({name:'fiction.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(doc))});
+    await p.locator('#storage').click();await p.getByLabel('ロードするデータ(JSON)を選択').setInputFiles({name:'fiction.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(doc))});
     await button('全件を置き換える').click();await p.getByText('復元しました。',{exact:true}).waitFor();await close();await ready();
   }
   async function shot(name,target=p){

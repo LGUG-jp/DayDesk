@@ -35,7 +35,7 @@ async function main() {
   const portrait=()=>p.locator('.portrait');
   const row=(name,list='tasks')=>p.locator('#'+list+' .entry').filter({has:p.getByRole('button',{name,exact:true})});
   const count=async n=>{await p.waitForFunction(n=>document.querySelector('output').textContent===String(n),n);};
-  const ready=()=>p.waitForFunction(()=>!document.querySelector('main').inert && document.querySelector('#storage').textContent==='保存・復元');
+  const ready=()=>p.waitForFunction(()=>!document.querySelector('main').inert && document.querySelector('#storage').textContent==='セーブ・ロード');
   const button=name=>p.getByRole('button',{name,exact:true});
   async function openPage(address=url,now=day1) {
     const page=await ctx.newPage();
@@ -52,7 +52,7 @@ async function main() {
       Math.random=()=>{window.qaRollCount++;return window.qaRoll;};
     });
     await page.goto(address);
-    await page.waitForFunction(()=>!document.querySelector('main').inert && document.querySelector('#storage').textContent==='保存・復元');
+    await page.waitForFunction(()=>!document.querySelector('main').inert && document.querySelector('#storage').textContent==='セーブ・ロード');
     if(await page.locator('#welcome-dialog').count()) await page.locator('#welcome-start').click();
     return page;
   }
@@ -134,7 +134,7 @@ async function main() {
   }
   async function backup(){
     await p.locator('#storage').click();
-    const [dl]=await Promise.all([p.waitForEvent('download'),button('JSONを書き出す').click()]);
+    const [dl]=await Promise.all([p.waitForEvent('download'),button('セーブデータ(JSON)を保存').click()]);
     const d=JSON.parse(await fs.readFile(await dl.path(),'utf8'));
     await close();return d;
   }
@@ -296,7 +296,7 @@ async function main() {
     server=http.createServer(serve);await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
     const h=await openPage('http://127.0.0.1:'+server.address().port+'/qa/TaskPalette/index.html');
     p=h;await count(0);await staticPose('normal');await p.locator('#storage').click();
-    await p.getByLabel('復元するJSON').setInputFiles({name:'qa.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(original))});
+    await p.getByLabel('ロードするデータ(JSON)を選択').setInputFiles({name:'qa.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(original))});
     await button('全件を置き換える').click();await p.getByText('復元しました。',{exact:true}).waitFor();await close();await ready();await count(15);await staticPose('legend');
     await p.reload();await ready();await count(15);await staticPose('legend');assert.equal(await draws(),0);
     assert.deepEqual(await growth(),originalGrowth);
@@ -340,7 +340,7 @@ async function main() {
     // If the focused row itself is remotely completed, choose a safe next
     // target (the new-task input) before the user presses Space or Enter.
     await peerSource.reload();
-    await peerSource.waitForFunction(()=>!document.querySelector('main').inert && document.querySelector('#storage').textContent==='保存・復元');
+    await peerSource.waitForFunction(()=>!document.querySelector('main').inert && document.querySelector('#storage').textContent==='セーブ・ロード');
     await gripFocus.focus();
     await peerSource.getByRole('checkbox',{name:'架空のフォーカス維持を完了',exact:true}).evaluate(e=>e.click());
     await count(2);
@@ -364,7 +364,7 @@ async function main() {
     const heldNode=await dragFrom.elementHandle();
     try {
       await peerSource.getByRole('checkbox',{name:'架空遠隔完了を完了',exact:true}).evaluate(e=>e.click());
-      await peerSource.waitForFunction(()=>document.querySelector('#storage').textContent==='保存・復元' && document.querySelector('output').textContent==='3');
+      await peerSource.waitForFunction(()=>document.querySelector('#storage').textContent==='セーブ・ロード' && document.querySelector('output').textContent==='3');
       await p.waitForTimeout(200);
       assert.equal(await p.locator('output').innerText(),'2','peer refresh is deferred while dragging');
       assert.equal(await heldNode.evaluate(e=>e.isConnected),true);

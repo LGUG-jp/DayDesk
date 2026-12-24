@@ -10,7 +10,7 @@ let browser;
 before(async () => { browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH || undefined,
   args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu']}); });
 after(async () => { await browser?.close(); });
-const ready = p => p.waitForFunction(() => !document.querySelector('main').inert && document.querySelector('#storage').textContent === '保存・復元');
+const ready = p => p.waitForFunction(() => !document.querySelector('main').inert && document.querySelector('#storage').textContent === 'セーブ・ロード');
 async function fixture(t) {
   const ctx = await browser.newContext({viewport:{width:1536,height:900}, reducedMotion:'no-preference', timezoneId:'Asia/Tokyo'});
   t.after(() => ctx.close());

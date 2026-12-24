@@ -13,18 +13,18 @@ const now=new Date('2028-09-20T13:00:00+09:00');
     if(process.env.BADGE_URL){const origin=new URL(url).origin;await ctx.route(/^https?:\/\//,r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());}
     const errors=[],images=[];
     const p=await ctx.newPage();p.on('pageerror',e=>errors.push(String(e)));p.on('request',r=>{if(r.url().includes('/assets/badges/'))images.push(r.url());});
-    const ready=pg=>pg.waitForFunction(()=>!document.querySelector('main').inert&&document.querySelector('#storage').textContent==='保存・復元');
+    const ready=pg=>pg.waitForFunction(()=>!document.querySelector('main').inert&&document.querySelector('#storage').textContent==='セーブ・ロード');
     const close=pg=>pg.keyboard.press('Escape');
     const open=pg=>pg.locator('#badges-open').click();
     const add=async(pg,name)=>{await pg.locator('#add input').fill(name);await pg.locator('#add input').press('Enter');await ready(pg);};
     const count=pg=>pg.locator('.badge-banner strong').innerText();
     const restore=async(pg,data)=>{
-      await pg.locator('#storage').click();await pg.getByLabel('復元するJSON').setInputFiles({name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+      await pg.locator('#storage').click();await pg.getByLabel('ロードするデータ(JSON)を選択').setInputFiles({name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
       await pg.getByRole('button',{name:'全件を置き換える',exact:true}).click();
       await pg.getByText('復元しました。',{exact:true}).waitFor();await close(pg);await ready(pg);
     };
     const exported=async(pg)=>{
-      await pg.locator('#storage').click();const [dl]=await Promise.all([pg.waitForEvent('download'),pg.getByRole('button',{name:'JSONを書き出す',exact:true}).click()]);
+      await pg.locator('#storage').click();const [dl]=await Promise.all([pg.waitForEvent('download'),pg.getByRole('button',{name:'セーブデータ(JSON)を保存',exact:true}).click()]);
       const obj=JSON.parse(await fs.readFile(await dl.path(),'utf8'));await close(pg);await ready(pg);return obj;
     };
     const shot=async(name)=>{if(process.env.BADGE_SHOTS){await fs.mkdir(process.env.BADGE_SHOTS,{recursive:true});await p.screenshot({path:path.join(process.env.BADGE_SHOTS,name+'.png')});}};
@@ -104,7 +104,7 @@ const now=new Date('2028-09-20T13:00:00+09:00');
     // Peer sync should not enqueue a notification for a remote replacement.
     const peer=await ctx.newPage();peer.on('pageerror',e=>errors.push(String(e)));await peer.clock.setFixedTime(now);await peer.goto(url);await ready(peer);
     const empty=D.empty();await restore(p,empty);await peer.bringToFront();
-    await peer.waitForFunction(()=>document.querySelector('#storage').textContent==='保存・復元');await peer.waitForTimeout(800);
+    await peer.waitForFunction(()=>document.querySelector('#storage').textContent==='セーブ・ロード');await peer.waitForTimeout(800);
     await open(peer);assert.equal(await peer.locator('.badge-book [data-badge]').count(),85);assert.equal(await peer.locator('.badge-toast').count(),0);
     assert.deepEqual(errors,[]);
     console.log('Badges: offline UI, dashboard geometry, keyboard, hidden names/URLs, local awards, JSON/reload/peer restore, 100 WebP decodes and screenshots: PASS');

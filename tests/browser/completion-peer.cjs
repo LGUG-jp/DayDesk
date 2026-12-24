@@ -13,7 +13,7 @@ async function main(){
   const profile=await fs.mkdtemp(path.join(os.tmpdir(),'taskpalette-peer-'));
   let context;
   const errors=[];
-  const ready=p=>p.waitForFunction(()=>!document.querySelector('main').inert && document.querySelector('#storage').textContent==='保存・復元');
+  const ready=p=>p.waitForFunction(()=>!document.querySelector('main').inert && document.querySelector('#storage').textContent==='セーブ・ロード');
   async function open(){
     const p=await context.newPage();
     p.setDefaultTimeout(8000);
@@ -69,7 +69,7 @@ async function main(){
     assert.equal(await receiver.evaluate(()=>window.qaDraws),0);
     assert.equal(await receiver.locator('.portrait').getAttribute('data-scene'),null);
     assert.equal(await receiver.getByRole('checkbox',{name:'架空の一時障害を完了',exact:true}).count(),0);
-    assert.equal(await receiver.locator('#storage').textContent(),'保存・復元');
+    assert.equal(await receiver.locator('#storage').textContent(),'セーブ・ロード');
     assert.deepEqual(errors,[]);
     console.log('PASS clean peer refresh after temporary read failure; bounded retry, confirmed pose/count only, no animation or redraw');
   } finally {

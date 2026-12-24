@@ -5,7 +5,7 @@ const path=require('node:path'), {pathToFileURL}=require('node:url'), {chromium}
 const url=pathToFileURL(path.resolve(__dirname,'../../index.html')).href;
 const fixture=['星空観察会','春の演奏会','読書会','架空の旅行','花だより','模擬資格試験'];
 const errors=[],requests=[];
-const ready=p=>p.waitForFunction(()=>!document.querySelector('main').inert && document.querySelector('#storage').textContent==='保存・復元');
+const ready=p=>p.waitForFunction(()=>!document.querySelector('main').inert && document.querySelector('#storage').textContent==='セーブ・ロード');
 const close=p=>p.locator('dialog form[method=dialog] button').click();
 const btn=(p,name)=>p.getByRole('button',{name,exact:true});
 const titles=p=>p.locator('#plans .plan-title').allTextContents();
@@ -150,12 +150,12 @@ async function main(){
     assert.equal(await p.getByLabel('予定名',{exact:true}).inputValue(),fixture[5]);
     p.once('dialog',d=>d.accept());await btn(p,'削除').click();await close(p);await ready(p);
     await p.locator('#storage').click();
-    const [dl]=await Promise.all([p.waitForEvent('download'),btn(p,'JSONを書き出す').click()]);
+    const [dl]=await Promise.all([p.waitForEvent('download'),btn(p,'セーブデータ(JSON)を保存').click()]);
     const data=JSON.parse(await fs.readFile(await dl.path(),'utf8'));
     assert.equal(data.items.find(i=>i.name===fixture[5]).iconId,'event-exam');
     assert.ok(data.items.find(i=>i.name===fixture[5]).deletedAt);
     data.items[0].iconId='future-material';data.settings.privateMode=true;
-    await p.getByLabel('復元するJSON').setInputFiles({name:'example.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+    await p.getByLabel('ロードするデータ(JSON)を選択').setInputFiles({name:'example.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
     await btn(p,'全件を置き換える').click();await p.getByText('復元しました。',{exact:true}).waitFor();await close(p);
     assert.deepEqual(await titles(p),[]);
     await p.locator('#privacy').click();await ready(p);
@@ -193,14 +193,14 @@ async function main(){
     const listTab=await page();await listTab.locator('#all').click();
     data.settings.privateMode=true;
     await p.locator('#storage').click();
-    await p.getByLabel('復元するJSON').setInputFiles({name:'masked-example.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+    await p.getByLabel('ロードするデータ(JSON)を選択').setInputFiles({name:'masked-example.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
     await btn(p,'全件を置き換える').click();await p.getByText('復元しました。',{exact:true}).waitFor();await close(p);
     await listTab.getByText('予定は非表示です。表示するにはカードの目のボタンを押してください。').waitFor();
     assert.deepEqual(await titles(listTab),[]);await listTab.close();
 
     data.settings.privateMode=false;
     await p.locator('#storage').click();
-    await p.getByLabel('復元するJSON').setInputFiles({name:'visible-example.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+    await p.getByLabel('ロードするデータ(JSON)を選択').setInputFiles({name:'visible-example.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
     await btn(p,'全件を置き換える').click();await p.getByText('復元しました。',{exact:true}).waitFor();await close(p);
     assert.deepEqual(await titles(p),[],'restoring a visible backup must not disclose plans during screen sharing');
     await ctx.close();ctx=await start();p=await page(true);
@@ -220,7 +220,7 @@ async function main(){
       };
     });
     await p.locator('#storage').click();
-    await p.getByLabel('復元するJSON').setInputFiles({name:'race-example.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+    await p.getByLabel('ロードするデータ(JSON)を選択').setInputFiles({name:'race-example.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
     await btn(p,'全件を置き換える').click();await p.waitForFunction(()=>typeof window.releaseRestore==='function');
     await racing.locator('#privacy').click();await btn(racing,'未保存・対処').waitFor();
     await p.locator('#privacy[aria-pressed=true]').waitFor();

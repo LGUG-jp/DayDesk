@@ -102,7 +102,7 @@ test('案内文言は主要5機能と保存注意を含み、未実装の成長�
     ['今日のタスク', 'ルーチン', '付箋メモ', 'カウントダウン', '今日の完了'],
   );
   assert.ok(content.storageTitle.includes('ブラウザに保存'));
-  assert.ok(content.storageBody.includes('保存・復元') && content.storageBody.includes('JSON'));
+  assert.ok(content.storageBody.includes('セーブ・ロード') && content.storageBody.includes('JSON'));
 
   const serialized = JSON.stringify(content);
   assert.doesNotMatch(serialized, /経験値|成長するよ|レベル/);

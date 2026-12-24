@@ -11,7 +11,7 @@ async function main(){
   const profile=await fs.mkdtemp(path.join(os.tmpdir(),'tp-save-exit-'));
   let ctx;
   const start=()=>chromium.launchPersistentContext(profile,{executablePath:process.env.CHROMIUM_PATH || undefined,args:['--no-sandbox','--disable-dev-shm-usage'],offline:true});
-  const ready=p=>p.waitForFunction(()=>!document.querySelector('main').inert && document.querySelector('#storage').textContent==='保存・復元');
+  const ready=p=>p.waitForFunction(()=>!document.querySelector('main').inert && document.querySelector('#storage').textContent==='セーブ・ロード');
   async function open(){const p=await ctx.newPage();await p.goto(url);await ready(p);if(await p.locator('#welcome-dialog').count()) await p.locator('#welcome-start').click();return p;}
   async function delayNextWrite(p){
     await p.evaluate(()=>{
@@ -46,12 +46,12 @@ async function main(){
     await p.close({runBeforeUnload:false});await ctx.close();
     ctx=await start();p=await open();
     assert.equal(await p.locator('textarea').inputValue(),'合成・保存中の値');
-    assert.equal(await p.locator('#storage').textContent(),'保存・復元');
+    assert.equal(await p.locator('#storage').textContent(),'セーブ・ロード');
     // A confirmed restore has pending work even though the current document itself
     // has no dirty edits. Reload must ask before abandoning the replacement.
     const fixture=await p.evaluate(()=>({...PaletteData.empty(),note:'架空の復元結果'}));
     await p.locator('#storage').click();
-    await p.getByLabel('復元するJSON').setInputFiles({name:'restore.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+    await p.getByLabel('ロードするデータ(JSON)を選択').setInputFiles({name:'restore.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
     await delayNextWrite(p);await p.getByText('全件を置き換える',{exact:true}).click();
     await p.waitForFunction(()=>typeof window.releaseWrite==='function');
     assert.equal(await p.locator('#storage').textContent(),'復元中…');
