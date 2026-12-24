@@ -140,7 +140,7 @@ async function main() {
       await p.getByLabel('ルーチン名', { exact: true }).fill('朝の点検');
       await p.getByLabel('周期', { exact: true }).selectOption('daily');
       await p.getByLabel('出現時刻', { exact: true }).fill('08:30');
-      await clickBtn(p, '追加');
+      await clickBtn(p, 'このルーチンを追加');
       await stable(p);
       assert.ok(!(await p.locator('#routines .name').allTextContents()).includes('朝の点検'));
 

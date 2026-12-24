@@ -104,14 +104,14 @@ async function addRoutine(name,cycle='daily',opts={}){
   await label('周期').selectOption(cycle);
   if(cycle==='daily') await label('出現時刻').fill(opts.time||'00:00');
   if(cycle==='weekly'){await label('火').check();await label('金').check();}
-  if(cycle==='annual') await label('起点月・指定月').selectOption(opts.month||'12');
+  if(cycle==='annual') await label('指定月').selectOption(opts.month||'12');
   if(cycle==='annual'||cycle==='monthly') await label('指定日').selectOption(opts.dom||'22');
   if(opts.holiday){
     await label('休日の場合').selectOption(opts.holiday);
     if(opts.weekend===false) await label('土日').uncheck();
     if(opts.holidays===false) await label('祝日').uncheck();
   }
-  await button('追加').click();await ready();
+  await button('このルーチンを追加').click();await ready();
 }
 async function addPlan(name,date,art){
   await page.locator('#new-countdown').click();await label('予定名').fill(name);await label('日付').fill(date);

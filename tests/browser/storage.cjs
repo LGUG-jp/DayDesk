@@ -176,7 +176,7 @@ async function main() {
     await stable(p);
     await p.locator('#new-routine').click();
     await p.getByRole('textbox', { name: 'ルーチン名' }).fill('朝');
-    await p.getByRole('button', { name: '追加', exact: true }).last().click();
+    await p.getByRole('button', { name: 'このルーチンを追加', exact: true }).last().click();
     await stable(p);
     await p.locator('#guide').click();
     await p.getByRole('combobox', { name: '重さのテーマ' }).selectOption({ index: 1 });

@@ -63,15 +63,15 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
       form = element('form', '', 'routine-editor');
     form.noValidate = true;
     box.append(form);
-    function field(title, input) {
-      const label = element('label', title);
+    function field(title, input, cls = '') {
+      const label = element('label', title, cls);
       input.setAttribute('aria-label', title);
       label.append(input);
       form.append(label);
       return input;
     }
     function select(title, opts, value) {
-      const s = field(title, document.createElement('select'));
+      const s = field(title, document.createElement('select'), 'routine-select-row');
       for (const [val, text] of opts) {
         const o = element('option', text);
         o.value = String(val);
@@ -117,7 +117,7 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
       initial.weekdays,
     );
     const month = select(
-      '起点月・指定月',
+      '指定月',
       Array.from({ length: 12 }, (_, i) => [i + 1, i + 1 + '月']),
       initial.month,
     );
@@ -139,7 +139,7 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
     preview.setAttribute('aria-live', 'polite');
     const err = element('span', '', 'task-error');
     err.setAttribute('role', 'alert');
-    const save = element('button', old ? '保存' : '追加');
+    const save = element('button', old ? '保存' : 'このルーチンを追加');
     form.append(preview, err, save);
     const opts = () => ({
       frequency: freq.value,
