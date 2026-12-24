@@ -166,7 +166,14 @@ function routineControls({ getDoc, commit, button }) {
       }
       // Same migration/edit rule as saving. Never mutate the live item while previewing.
       const t = old ? { ...old } : R.initialize({ ...v, created: at.toISOString() }, at);
-      if (old) R.edit(t, old.name, v, at);
+      if (old) {
+        try {
+          R.edit(t, old.name, v, at);
+        } catch (error) {
+          preview.textContent = error.message;
+          return;
+        }
+      }
       const s = R.describe(t, at);
       preview.textContent = (s.active ? 'やること／' : '次回／') + details(s);
     }
@@ -202,7 +209,14 @@ function routineControls({ getDoc, commit, button }) {
       let targetId = id;
       if (old) {
         const t = live(id);
-        if (!t || !R.editDocument(getDoc(), t, name.value, opts())) {
+        let changed;
+        try {
+          changed = t && R.editDocument(getDoc(), t, name.value, opts());
+        } catch (error) {
+          err.textContent = error.message;
+          return;
+        }
+        if (!changed) {
           dialog.close();
           focus(id, '.name');
           return;

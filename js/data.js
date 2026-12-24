@@ -13,8 +13,15 @@ const PaletteData = (() => {
   };
   const obj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
   const keys = (o, allowed) => Object.keys(o).every((k) => allowed.includes(k));
-  const maxBytes = 50 * 1024 * 1024;
+  const encoder = new TextEncoder();
+  const byteLength = (text) => encoder.encode(text).byteLength;
+  const maxBytes = 20 * 1024 * 1024;
+  const maxImportBytes = 50 * 1024 * 1024;
   const maxHeldDates = 2000;
+  function exportJSON(d, limit = maxImportBytes) {
+    const pretty = JSON.stringify(d, null, 2);
+    return !Number.isFinite(limit) || byteLength(pretty) <= limit ? pretty : JSON.stringify(d);
+  }
   const docKeys = ['format', 'version', 'items', 'events', 'note', 'settings', 'quotes', 'badgeAwards', 'badgeFacts'];
   const settingsKeys = ['theme', 'privateMode', 'animations', 'showGrowth', 'showGrowthHints', 'introducedGrowthHints', 'usedGrowthHints', 'routineOrder'];
   const routineOrderKeys = ['day', 'ids'];
@@ -353,8 +360,10 @@ const PaletteData = (() => {
     }
     t.updated = iso(now);
   }
-  function parse(raw) {
-    check(typeof raw === 'string' && raw.length <= maxBytes);
+  function parse(raw, { maxBytes: byteLimit = maxBytes, maxImportBytes: importLimit = maxImportBytes } = {}) {
+    check(typeof raw === 'string');
+    if (Number.isFinite(importLimit) && byteLength(raw) > importLimit)
+      throw Error('ファイルサイズが大きすぎます。');
     const d = JSON.parse(raw);
     check(obj(d) && d.format === 'TaskPalette');
     if (d.version !== 1) throw Error('未対応のデータ版です。');
@@ -463,8 +472,10 @@ const PaletteData = (() => {
       const badges=typeof module==='undefined' ? PaletteBadges : require('./badge-model.js');
       check(badges.validate(d));
     }
+    if (Number.isFinite(byteLimit) && byteLength(JSON.stringify(d)) > byteLimit)
+      throw Error('保存データの上限を超えています。');
     return d;
   }
-  return { empty, day, date, stamp, create, action, visit, parse, replay, completed, uid, rewardPose, quotes, quoteFor, quoteText, quoteLimit, quoteAdd, quoteDelete, occurrenceDay, maxBytes, maxHeldDates };
+  return { empty, day, date, stamp, create, action, visit, parse, replay, completed, uid, rewardPose, quotes, quoteFor, quoteText, quoteLimit, quoteAdd, quoteDelete, occurrenceDay, byteLength, exportJSON, maxBytes, maxImportBytes, maxHeldDates };
 })();
 if (typeof module !== 'undefined') module.exports = PaletteData;

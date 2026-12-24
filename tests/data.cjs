@@ -243,6 +243,37 @@ test('parse rejects unknown properties, __proto__ own properties, excessive held
   });
   assert.throws(() => D.parse(JSON.stringify(tooManyHeld)));
 
-  // Oversized JSON payload is rejected before parsing.
-  assert.throws(() => D.parse(' '.repeat(D.maxBytes + 1)));
+  // Scaled UTF-8 byte-limit test: Japanese memo expands in UTF-8 and pretty-print.
+  // Any document within compact maxBytes must export and parse back under the same UTF-8 rules.
+  const jp = D.empty();
+  jp.note = '日本語の架空メモ。'.repeat(60); // UTF-16 length < UTF-8 bytes
+  const compact = JSON.stringify(jp);
+  const compactBytes = D.byteLength(compact);
+  assert.ok(compactBytes > compact.length, 'UTF-8 bytes must exceed UTF-16 code units for Japanese text');
+  const pretty = JSON.stringify(jp, null, 2);
+  const prettyBytes = D.byteLength(pretty);
+  assert.ok(prettyBytes > compactBytes);
+
+  // Exact boundary: compact fits maxBytes, pretty fits maxImportBytes -> pretty export roundtrips.
+  const exportedPretty = D.exportJSON(jp, prettyBytes);
+  assert.equal(exportedPretty, pretty);
+  assert.deepEqual(D.parse(exportedPretty, { maxBytes: compactBytes, maxImportBytes: prettyBytes }), jp);
+
+  // Tight import limit where pretty exceeds maxImportBytes but compact fits -> exportJSON falls back to compact and still roundtrips.
+  const exportedCompact = D.exportJSON(jp, compactBytes);
+  assert.equal(exportedCompact, compact);
+  assert.deepEqual(D.parse(exportedCompact, { maxBytes: compactBytes, maxImportBytes: compactBytes }), jp);
+
+  // Exceeding compact maxBytes or raw maxImportBytes by 1 UTF-8 byte is rejected with clear messages.
+  assert.throws(
+    () => D.parse(compact, { maxBytes: compactBytes - 1, maxImportBytes: prettyBytes }),
+    /保存データの上限/,
+  );
+  assert.throws(
+    () => D.parse(pretty, { maxBytes: compactBytes, maxImportBytes: prettyBytes - 1 }),
+    /ファイルサイズが大きすぎます/,
+  );
+
+  // Existing stored documents can still be read with infinite limits for backup/migration.
+  assert.deepEqual(D.parse(compact, { maxBytes: Infinity, maxImportBytes: Infinity }), jp);
 });
