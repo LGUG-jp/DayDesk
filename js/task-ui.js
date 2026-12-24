@@ -29,7 +29,9 @@ function taskControls({getDoc, commit, button}) {
         dot.setAttribute('aria-hidden', 'true');
         b.prepend(dot);
       } else if (value!==null) {
-        b.prepend(weightIcon(value));
+        const icon=weightIcon(value);
+        icon.setAttribute('aria-hidden','true'); // The adjacent text already names this choice.
+        b.prepend(icon);
       }
       group.append(b);
     });
@@ -86,7 +88,7 @@ function taskControls({getDoc, commit, button}) {
     name.addEventListener('keydown',e=>{
       if(e.key==='Enter' && (composing || e.isComposing || e.keyCode===229)) guardEnter();
     });
-    const save=element('button','保存'); form.append(err,save);
+    const save=element('button','保存'); save.type='submit'; form.append(err,save);
     form.onsubmit=e=>{
       e.preventDefault();
       // Implicit Enter submissions can also identify the Save button as submitter.
