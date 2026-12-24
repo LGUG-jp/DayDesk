@@ -392,3 +392,38 @@ test('undo on a previously advanced date removes just its reservation after a ru
    const x=structuredClone(d);x.items[0].heldDates=invalid;assert.throws(()=>D.parse(JSON.stringify(x)));
  }
 });
+test('editing a routine with a far-future through keeps exact schedules and rejects unrepresentable sparse ranges without mutating',()=>{
+ const at=date('2026-12-22T10:00');
+ // All-7-day weekly is equivalent to daily and compresses exactly in O(1).
+ const d7=D.empty(), t7=R.add(d7,'毎日相当',{...C.defaults(),frequency:'weekly',weekdays:[0,1,2,3,4,5,6]},at);
+ t7.through='9999-12-31';
+ const s7=Date.now();
+ assert.ok(R.edit(t7,'毎日相当',{...C.defaults(),frequency:'monthly',monthDay:1},at));
+ assert.ok(Date.now()-s7<500);
+ assert.deepEqual(t7.heldDates,[['2026-12-22','9999-12-31']]);
+ assert.deepEqual(D.parse(JSON.stringify(d7)),d7);
+
+ // Scaled model test (limit=3): Monday-only -> daily with 4 future Mondays must fail cleanly
+ // without mutating the routine or marking unhandled Tuesdays as reserved.
+ const dm=D.empty(), tm=R.add(dm,'月曜定例',{...C.defaults(),frequency:'weekly',weekdays:[1]},at);
+ tm.through='2027-01-20'; // 4 Mondays after 2026-12-22: 12-28, 01-04, 01-11, 01-18
+ const beforeSmall=structuredClone(tm);
+ assert.throws(()=>R.edit(tm,'毎日変更',C.defaults(),at,3),/予約が多すぎる/);
+ assert.deepEqual(tm,beforeSmall,'overflow must not mutate name, rule, through, or heldDates');
+
+ // Within limit=4 it succeeds, keeps only the 4 Mondays reserved, and leaves intervening Tuesdays unconsumed.
+ assert.ok(R.edit(tm,'毎日変更',C.defaults(),at,4));
+ assert.deepEqual(tm.heldDates,[['2026-12-28','2026-12-28'],['2027-01-04','2027-01-04'],['2027-01-11','2027-01-11'],['2027-01-18','2027-01-18']]);
+ assert.equal(R.describe(tm,at).origin,'2026-12-22');
+ tm.through='2026-12-27';
+ assert.equal(R.describe(tm,date('2026-12-28T10:00')).origin,'2026-12-29');
+
+ // Far-future sparse weekly (9999-12-31) fails quickly without freezing or mutating.
+ const df=D.empty(), tf=R.add(df,'遠未来',{...C.defaults(),frequency:'weekly',weekdays:[1,3,5]},at);
+ tf.through='9999-12-31';
+ const beforeFar=structuredClone(tf), sf=Date.now();
+ assert.throws(()=>R.editDocument(df,tf,'遠未来改',{...C.defaults(),frequency:'monthly',monthDay:1},at),/予約が多すぎる/);
+ assert.ok(Date.now()-sf<500,'overflow detection must stay bounded');
+ assert.deepEqual(tf,beforeFar);
+ assert.deepEqual(D.parse(JSON.stringify(df)),df);
+});

@@ -195,3 +195,107 @@ test('old routines and derived next timestamps remain readable at both calendar 
     `], {cwd: require('node:path').join(__dirname, '..'), env: {...process.env,TZ:timezone}, stdio:'pipe'});
   }
 });
+
+test('parse rejects unknown properties, __proto__ own properties, excessive heldDates, and oversized JSON', () => {
+  const d = D.empty(), now = new Date('2026-12-20T12:00:00.000Z');
+  const t = D.create(d, 'task', 'タスク', now);
+  D.action(d, t.id, 'complete', now);
+  d.events.at(-1).celebration = { draw: 'normal', milestone: null };
+  const r = D.create(d, 'routine', 'ルーチン', now);
+  D.create(d, 'countdown', '予定', now);
+  D.quoteAdd(d, '架空の一言', now);
+  d.settings.routineOrder = { day: D.day(now), ids: [r.id] };
+  assert.deepEqual(D.parse(JSON.stringify(d)), d);
+
+  for (const mutate of [
+    (x) => (x.extra = 1),
+    (x) => (x.settings.extra = true),
+    (x) => (x.settings.routineOrder.extra = 1),
+    (x) => (x.items[0].extra = 'x'),
+    (x) => (x.items[1].extra = 'x'),
+    (x) => (x.items[2].extra = 'x'),
+    (x) => (x.events[0].extra = 'x'),
+    (x) => (x.events[1].celebration.extra = 'x'),
+    (x) => (x.quotes[0].extra = 'x'),
+  ]) {
+    const bad = structuredClone(d);
+    mutate(bad);
+    assert.throws(() => D.parse(JSON.stringify(bad)));
+  }
+
+  // Raw JSON containing "__proto__" own properties is rejected without polluting Object.prototype.
+  const protoRaw = '{"format":"TaskPalette","version":1,"items":[],"events":[],"note":"","settings":{"theme":"standard","privateMode":false,"__proto__":{"polluted":true}}}';
+  assert.throws(() => D.parse(protoRaw));
+  assert.equal(({}).polluted, undefined);
+
+  // Unknown future versions still report unsupported version even with new top-level keys.
+  assert.throws(
+    () => D.parse(JSON.stringify({ ...D.empty(), version: 2, futureField: true })),
+    /未対応のデータ版/,
+  );
+
+  // Excessive heldDates array is rejected.
+  const tooManyHeld = structuredClone(d);
+  const baseMs = Date.UTC(2030, 0, 1);
+  tooManyHeld.items[1].heldDates = Array.from({ length: D.maxHeldDates + 1 }, (_, i) => {
+    const day = new Date(baseMs + i * 2 * 86400000).toISOString().slice(0, 10);
+    return [day, day];
+  });
+  assert.throws(() => D.parse(JSON.stringify(tooManyHeld)));
+
+  // Scaled UTF-8 byte-limit test: Japanese memo expands in UTF-8 and pretty-print.
+  // Any document within compact maxBytes must export and parse back under the same UTF-8 rules.
+  const jp = D.empty();
+  jp.note = '日本語の架空メモ。'.repeat(60); // UTF-16 length < UTF-8 bytes
+  const compact = JSON.stringify(jp);
+  const compactBytes = D.byteLength(compact);
+  assert.ok(compactBytes > compact.length, 'UTF-8 bytes must exceed UTF-16 code units for Japanese text');
+  const pretty = JSON.stringify(jp, null, 2);
+  const prettyBytes = D.byteLength(pretty);
+  assert.ok(prettyBytes > compactBytes);
+
+  // Exact boundary: compact fits maxBytes, pretty fits maxImportBytes -> pretty export roundtrips.
+  const exportedPretty = D.exportJSON(jp, prettyBytes);
+  assert.equal(exportedPretty, pretty);
+  assert.deepEqual(D.parse(exportedPretty, { maxBytes: compactBytes, maxImportBytes: prettyBytes }), jp);
+
+  // Tight import limit where pretty exceeds maxImportBytes but compact fits -> exportJSON falls back to compact and still roundtrips.
+  const exportedCompact = D.exportJSON(jp, compactBytes);
+  assert.equal(exportedCompact, compact);
+  assert.deepEqual(D.parse(exportedCompact, { maxBytes: compactBytes, maxImportBytes: compactBytes }), jp);
+
+  // Exceeding compact maxBytes or raw maxImportBytes by 1 UTF-8 byte is rejected with clear messages.
+  assert.throws(
+    () => D.parse(compact, { maxBytes: compactBytes - 1, maxImportBytes: prettyBytes }),
+    /保存データの上限/,
+  );
+  assert.throws(
+    () => D.parse(pretty, { maxBytes: compactBytes, maxImportBytes: prettyBytes - 1 }),
+    /ファイルサイズが大きすぎます/,
+  );
+
+  // Existing stored documents can still be read with infinite limits for backup/migration.
+  assert.deepEqual(D.parse(compact, { maxBytes: Infinity, maxImportBytes: Infinity }), jp);
+});
+
+test('restore headroom allows small automatic next-day visit growth while still bounding runaway writes', () => {
+  const prevDay = new Date('2026-12-20T12:00:00.000Z');
+  const nextDay = new Date('2026-12-21T12:00:00.000Z');
+  const doc = D.empty();
+  doc.note = '日本語の架空メモ。'.repeat(60);
+  D.visit(doc, prevDay);
+  const exported = D.exportJSON(doc);
+  const exactLimit = D.byteLength(JSON.stringify(doc));
+
+  // Imported candidate passes D.parse() at the exact compact limit.
+  const target = D.parse(exported, { maxBytes: exactLimit, maxImportBytes: D.byteLength(exported) });
+  // Next-day automatic visit grows the document past exactLimit, within maxRestoreHeadroom.
+  D.visit(target, nextDay);
+  const grownBytes = D.byteLength(JSON.stringify(target));
+  assert.ok(grownBytes > exactLimit, 'next-day visit should grow the serialized document');
+  assert.ok(grownBytes <= exactLimit + D.maxRestoreHeadroom, 'visit growth must fit within restore headroom');
+
+  // Growth beyond exactLimit + maxRestoreHeadroom is still rejected.
+  const tooLarge = D.byteLength(JSON.stringify({ ...target, note: target.note + 'x'.repeat(D.maxRestoreHeadroom) }));
+  assert.ok(tooLarge > exactLimit + D.maxRestoreHeadroom);
+});

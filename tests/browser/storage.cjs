@@ -364,7 +364,7 @@ async function main() {
     recovery.setDefaultTimeout(6000);
     recovery.on('pageerror', (e) => errors.push(String(e)));
     await recovery.addInitScript(() => {
-      const real = window.indexedDB, marker = 'TaskPalette-pending-mask:' + location.pathname.replace(/\/index\.html$/i, '/');
+      const real = window.indexedDB, marker = 'TaskPalette-pending-mask:' + location.pathname.replace(/\/index\.html$/i, '/').toLowerCase();
       if (!sessionStorage.getItem('qaRecovered')) {
         localStorage.setItem(marker, 'qa-pending');
         Object.defineProperty(window, 'indexedDB', {get() {
@@ -384,7 +384,7 @@ async function main() {
       const db=await PaletteStore.open();
       try {
         const row=await PaletteStore.read(db);
-        return {data:row && JSON.parse(row.json), marker:localStorage.getItem('TaskPalette-pending-mask:'+location.pathname.replace(/\/index\.html$/i,'/')), day:PaletteData.day(new Date())};
+        return {data:row && JSON.parse(row.json), marker:localStorage.getItem('TaskPalette-pending-mask:'+PaletteStore.scope()), day:PaletteData.day(new Date())};
       } finally {db.close();}
     });
     assert(persisted.data, 'successful retry must save the empty document');

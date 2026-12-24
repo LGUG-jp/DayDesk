@@ -31,8 +31,10 @@ const PaletteRoutines = (() => {
     }
     return null;
   }
-  function reserve(t, spans, today) {
-    const all = [...(t.heldDates || []).filter(([, hi]) => hi >= today), ...spans];
+  const maxHeldDates = D.maxHeldDates || 2000;
+  const reservationLimitError = '先の日付までの予約が多すぎるため、この周期変更は保存できません。';
+  function mergeSpans(existing, spans, today, limit = maxHeldDates) {
+    const all = [...(existing || []).filter(([, hi]) => hi >= today), ...spans];
     all.sort((a, b) => a[0].localeCompare(b[0]));
     const merged = [];
     for (const [lo, hi] of all) {
@@ -40,21 +42,33 @@ const PaletteRoutines = (() => {
       if (tail && (lo <= tail[1] || C.plus(tail[1], 1) === lo)) tail[1] = later(tail[1], hi);
       else merged.push([lo, hi]);
     }
+    return merged.length <= limit ? merged : null;
+  }
+  function applyHeld(t, merged) {
     if (merged.length) t.heldDates = merged;
     else delete t.heldDates;
   }
-  function slots(t, from, end) {
+  function slots(t, from, end, limit = maxHeldDates) {
     if (from > end) return [];
-    if (t.frequency === 'daily') return [[from, end]];
+    if (t.frequency === 'daily' || (t.frequency === 'weekly' && t.weekdays.length === 7))
+      return [[from, end]];
     const spans = [];
-    for (let n = C.nominal(t, from); n && n <= end; n = C.nominal(t, C.plus(n, 1))) spans.push([n, n]);
+    for (let n = C.nominal(t, from); n && n <= end; n = C.nominal(t, C.plus(n, 1))) {
+      if (spans.length >= limit) return null;
+      spans.push([n, n]);
+    }
     return spans;
   }
-  function preserveFuture(t, today) {
-    if (!t.through || t.through < today) return;
+  function preserveFuture(t, today, limit = maxHeldDates) {
+    if (!t.through || t.through < today) return true;
     // Reserve dates matching the OLD rule, not intervening days of the new cadence.
-    reserve(t, slots(t, later(today, t.starts || today), t.through), today);
+    const future = slots(t, later(today, t.starts || today), t.through, limit);
+    if (!future) return false;
+    const merged = mergeSpans(t.heldDates, future, today, limit);
+    if (!merged) return false;
+    applyHeld(t, merged);
     delete t.through;
+    return true;
   }
   function describe(t, now = new Date(), cal = defaultCal) {
     let o = t.armed ? C.occurrence(t, t.armed, cal) : nextAvailable(t, start(t), cal);
@@ -138,10 +152,8 @@ const PaletteRoutines = (() => {
   function take(d, t, op, now = new Date(), cal = defaultCal) {
     const s = describe(t, now, cal);
     if (t.deletedAt || !s.active || !['complete', 'skip'].includes(op)) return false;
-    const state = D.replay(d).states.get(t.id);
-    if (state !== 'active') D.action(d, t.id, 'return', now);
-    D.action(d, t.id, op, now, key(s.origin));
     const first = t.armed && nextAvailable(t, start(t), cal);
+    let nextHeld = null;
     if (first && first.origin < s.origin && first.at < s.at && s.at > now.getTime()) {
       // Re-completing an undone, formerly reserved future date must not advance
       // the new rule's cursor across earlier, still unhandled occurrences.
@@ -155,8 +167,16 @@ const PaletteRoutines = (() => {
         lo = prev;
       for (let next = C.plus(hi, 1); next && C.adjust(t, next, cal).day === s.day; next = C.plus(hi, 1))
         hi = next;
-      reserve(t, [[s.origin, s.origin], ...slots(t, lo, hi)], C.localDay(now));
-    } else t.through = consumed(t, now, s, cal);
+      const rangeSlots = slots(t, lo, hi);
+      if (!rangeSlots) return false;
+      nextHeld = mergeSpans(t.heldDates, [[s.origin, s.origin], ...rangeSlots], C.localDay(now));
+      if (!nextHeld) return false;
+    }
+    const state = D.replay(d).states.get(t.id);
+    if (state !== 'active') D.action(d, t.id, 'return', now);
+    D.action(d, t.id, op, now, key(s.origin));
+    if (nextHeld) applyHeld(t, nextHeld);
+    else t.through = consumed(t, now, s, cal);
     delete t.armed;
     t.lastReason = op === 'complete' ? '完了済み' : '今回はしない';
     return true;
@@ -210,7 +230,7 @@ const PaletteRoutines = (() => {
     delete t.lastReason;
     return true;
   }
-  function edit(t, name, opts, now = new Date()) {
+  function edit(t, name, opts, now = new Date(), limit = maxHeldDates) {
     const trimmed = name.trim();
     if (!trimmed || !C.valid(opts) || t.deletedAt) return false;
     const prevOpts = normalizeOpts(t),
@@ -219,28 +239,29 @@ const PaletteRoutines = (() => {
       (k) => JSON.stringify(prevOpts[k]) !== JSON.stringify(nextOpts[k]),
     );
     if (trimmed === t.name && !changed) return false;
-    t.name = trimmed;
     if (changed) {
       if (
         ['frequency', 'month', 'monthDay', 'weekdays'].some(
           (k) => JSON.stringify(prevOpts[k]) !== JSON.stringify(nextOpts[k]),
-        )
+        ) &&
+        !preserveFuture(t, C.localDay(now), limit)
       )
-        preserveFuture(t, C.localDay(now));
+        throw Error(reservationLimitError);
       config(t, nextOpts);
       t.starts = C.localDay(now);
       delete t.armed;
     }
+    t.name = trimmed;
     t.updated = now.toISOString();
     return true;
   }
   // A real edit after automatic release must retain that transition even when
   // the new schedule pushes the active occurrence back into the waiting list.
   // Preview uses the pure item edit on a copy and never records a transition.
-  function editDocument(d, t, name, opts, now = new Date(), cal = defaultCal) {
+  function editDocument(d, t, name, opts, now = new Date(), cal = defaultCal, limit = maxHeldDates) {
     if (!d.items.includes(t) || t.kind !== 'routine' || t.deletedAt) return false;
     const released = describe(t, now, cal).active;
-    if (!edit(t, name, opts, now)) return false;
+    if (!edit(t, name, opts, now, limit)) return false;
     if (released && D.replay(d).states.get(t.id) === 'done') D.action(d, t.id, 'return', now);
     return true;
   }

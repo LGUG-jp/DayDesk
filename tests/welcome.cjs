@@ -18,13 +18,14 @@ function memoryStorage() {
   };
 }
 
-test('パスごとの保存先スコープはディレクトリURLと index.html を同一視し、別フォルダは分離する', () => {
-  assert.equal(Welcome.scopeFor('/TaskPalette/index.html'), '/TaskPalette/');
-  assert.equal(Welcome.scopeFor('/TaskPalette/INDEX.HTML'), '/TaskPalette/');
-  assert.equal(Welcome.scopeFor('/TaskPalette/'), '/TaskPalette/');
+test('パスごとの保存先スコープはディレクトリURLと index.html・大文字小文字揺れを同一視し、別フォルダは分離する', () => {
+  assert.equal(Welcome.scopeFor('/TaskPalette/index.html'), '/taskpalette/');
+  assert.equal(Welcome.scopeFor('/TaskPalette/INDEX.HTML'), '/taskpalette/');
+  assert.equal(Welcome.scopeFor('/TaskPalette/'), '/taskpalette/');
+  assert.equal(Welcome.scopeFor('/taskpalette/'), '/taskpalette/');
   assert.equal(
     Welcome.storageKey('/TaskPalette/index.html'),
-    Welcome.storageKey('/TaskPalette/'),
+    Welcome.storageKey('/taskpalette/'),
   );
   assert.notEqual(
     Welcome.storageKey('/TaskPalette/index.html'),
@@ -45,8 +46,8 @@ test('初回のみ自動表示し、閉じた後は同じ保存先の再起動�
   assert.equal(first.isSeen(), true);
   assert.equal(first.shouldAutoShow(), false);
 
-  // 同じ保存先の再起動（別インスタンス）でも表示済みを維持する。
-  const reloaded = Welcome.createState({ storage: store, pathname: '/TaskPalette/' });
+  // 同じ保存先の再起動（別インスタンス・大文字小文字揺れ含む）でも表示済みを維持する。
+  const reloaded = Welcome.createState({ storage: store, pathname: '/taskpalette/' });
   assert.equal(reloaded.isSeen(), true);
   assert.equal(reloaded.shouldAutoShow(), false);
 

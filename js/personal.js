@@ -35,7 +35,7 @@ const readCommittedGrowth = (() => {
     noteTimer;
   // A hide request takes effect synchronously, even before IndexedDB commits. This
   // location-scoped marker contains no plan data; clear only our own generation.
-  const maskKey='TaskPalette-pending-mask:'+location.pathname.replace(/\/index\.html$/i,'/');
+  const maskKey='TaskPalette-pending-mask:'+S.scope();
   let maskToken, peerMaskEpoch=0;
   // Propagate only hiding. A tab that may be shared must never be revealed by
   // another tab. Do not save stale documents or adopt the other tab's token.
@@ -89,7 +89,7 @@ const readCommittedGrowth = (() => {
     };
   }
   try {
-    channel = new BroadcastChannel('TaskPalette-completion:' + location.pathname.replace(/\/index\.html$/i,'/'));
+    channel = new BroadcastChannel('TaskPalette-completion:' + S.scope());
     channel.onmessage = e => { peerChange = true; peerReplacement ||= e.data==='restored'; refreshPeer(); };
   } catch { /* Reload still reads committed data if browser policy blocks the channel. */ }
   function canRefresh() {
@@ -107,7 +107,7 @@ const readCommittedGrowth = (() => {
       const record = await S.read(db);
       if (!record || record.revision===rev) return;
       if (!canRefresh() || previous!==rev || version!==revision) { peerChange=true; peerReplacement ||= incomingReplacement; return; }
-      const next=D.parse(record.json);
+      const next=D.parse(record.json, { maxBytes: Infinity, maxImportBytes: Infinity });
       next.settings.privateMode ||= doc.settings.privateMode || !!readMask();
       // A restored/replaced history must not inherit an in-flight celebration
       // earned by the old dataset. Ordinary append-only peer edits may keep
@@ -312,6 +312,8 @@ const readCommittedGrowth = (() => {
           const announce=personal() && ready && !storageOp && n>quietThrough;
           snapshot.badgeAwards=nextBadges.earned;
           const json = JSON.stringify(snapshot), prefs = growthPrefs(doc.settings);
+          if (D.byteLength(json) > D.maxBytes)
+            throw Error('保存データの上限を超えました。不要な内容を減らしてから再試行してください。');
           const acknowledgedTips=doc.settings.introducedGrowthHints || [];
           rev = await S.write(db, rev, json);
           if(noteChanged && snapshot.badgeFacts!==previousFacts) {
@@ -415,9 +417,13 @@ const readCommittedGrowth = (() => {
         if(ready && readable && !failure && !corrupt && PaletteBadges.fact(copy,'backup')){
           copy.settings={...doc.settings,usedGrowthHints:[...new Set([...(doc.settings.usedGrowthHints||[]),...viewedHints])]};
           copy.badgeAwards=PaletteBadges.project(copy).earned;
-          download(JSON.stringify(copy,null,2));
-          doc.badgeFacts=copy.badgeFacts;mark();
-        }else download(JSON.stringify(doc,null,2));
+          if(D.byteLength(JSON.stringify(copy))<=D.maxBytes){
+            download(D.exportJSON(copy));
+            doc.badgeFacts=copy.badgeFacts;mark();
+            return;
+          }
+        }
+        download(D.exportJSON(doc));
       }),
     );
     if (corrupt)
@@ -497,7 +503,11 @@ const readCommittedGrowth = (() => {
         PaletteTasks.resume(target, now);
         PaletteRoutines.sync(target, now);
         seedEvidence(target,now);target.badgeAwards=PaletteBadges.project(target).earned;
+        // Allow headroom for automatic visit/sync/badgeAwards appended during restore
+        // after D.parse() has already validated the imported document against maxBytes.
         const json = JSON.stringify(target);
+        if (D.byteLength(json) > D.maxBytes + D.maxRestoreHeadroom)
+          throw Error('保存データの上限を超えています。');
         rev = await S.write(db, rev, json);
         growth.accept(json, publishedTail = target.events.at(-1), true);
         publishedVisible = target.settings.showGrowth !== false;
@@ -541,6 +551,10 @@ const readCommittedGrowth = (() => {
           preview.textContent = '';
           return;
         }
+        if (file.size > D.maxImportBytes) {
+          preview.textContent = '復元しませんでした。ファイルサイズが大きすぎます。';
+          return;
+        }
         const result = D.parse(await file.text());
         if (token !== seq || !input.isConnected || input.disabled) return;
         candidate = result;
@@ -560,10 +574,12 @@ const readCommittedGrowth = (() => {
           (doc.settings.privateMode && !result.settings.privateMode
             ? '現在の目隠しを維持します。再表示はカードの目のボタンで行えます。' : '');
         commit.disabled = false;
-      } catch {
+      } catch (e) {
         if (token === seq && input.isConnected && !input.disabled)
           preview.textContent =
-            '復元しませんでした。JSONの形式・版・参照を確認してください。';
+            e?.message && (e.message.includes('サイズ') || e.message.includes('上限'))
+              ? '復元しませんでした。' + e.message
+              : '復元しませんでした。JSONの形式・版・参照を確認してください。';
       }
     };
     commit.disabled = true;
@@ -806,7 +822,7 @@ const readCommittedGrowth = (() => {
       if (record) {
         rev = record.revision;
         try {
-          doc = D.parse(record.json);adoptBadges(doc);
+          doc = D.parse(record.json, { maxBytes: Infinity, maxImportBytes: Infinity });adoptBadges(doc);
           growth.accept(record.json, publishedTail = doc.events.at(-1), true);
           publishedVisible = doc.settings.showGrowth !== false;
           publishedGrowthPrefs = growthPrefs(doc.settings);
