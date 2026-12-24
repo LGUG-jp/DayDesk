@@ -153,3 +153,31 @@ test('#67 routine release does not steal focus from static input or modal editor
   assert.ok(await name.evaluate(e => e === document.activeElement));
   assert.equal(await name.inputValue(), '未保存の編集'); await close();
 }));
+
+test('#70 insertion guide stays visible at both list edges in forced colors', () => withPage(async ({ p, addTask, addRoutine }) => {
+  for (const name of ['架空A', '架空B', '架空C']) { await addTask(name); await addRoutine(name); }
+  await p.emulateMedia({ forcedColors: 'active' });
+  for (const list of ['#tasks', '#routines']) {
+    const rows = p.locator(list + ' .entry');
+    const bounds = () => rows.evaluateAll(es => es.map(e => [e.offsetTop, e.offsetHeight]));
+    for (const atStart of [true, false]) {
+      const before = await bounds(), edge = atStart ? rows.first() : rows.last();
+      const transfer = await p.evaluateHandle(() => new DataTransfer());
+      try {
+        await rows.nth(1).locator('.task-grip').dispatchEvent('dragstart', { dataTransfer: transfer });
+        const dst = await edge.boundingBox();
+        await edge.dispatchEvent('dragover', { dataTransfer: transfer, clientX: dst.x + 80,
+          clientY: dst.y + (atStart ? 4 : dst.height - 4) });
+        const marker = p.locator(list + (atStart ? ' .entry:first-child.drop-before' : ' .entry:last-child.drop-after'));
+        await marker.waitFor();
+        const visible = await marker.evaluate((row, pseudo) => {
+          const s = getComputedStyle(row, pseudo), bg = getComputedStyle(row).backgroundColor;
+          const distinct = c => c !== bg && c !== 'transparent' && !(c.startsWith('rgba(') && c.endsWith(', 0)'));
+          return distinct(s.backgroundColor) || (parseFloat(s.borderTopWidth) > 0 && distinct(s.borderTopColor));
+        }, atStart ? '::before' : '::after');
+        assert.ok(visible, list + ': the insertion mark must contrast with the forced row background');
+        assert.deepEqual(await bounds(), before, 'guide must not shift list rows');
+      } finally { await rows.nth(1).dispatchEvent('dragend', { dataTransfer: transfer }); await transfer.dispose(); }
+    }
+  }
+}));

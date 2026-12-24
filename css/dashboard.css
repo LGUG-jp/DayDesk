@@ -135,8 +135,17 @@ dialog::backdrop { background:#26361c66 }
 #tasks .task-control:hover { background:var(--wash) }
 #tasks .task-grip { cursor:grab; color:#766d4e; font-size:1.1rem }
 #tasks .task-weight { color:#766d4e }
-#tasks .drop-before { box-shadow:inset 0 3px var(--focus) }
-#tasks .drop-after { box-shadow:inset 0 -3px var(--focus) }
+#tasks .drop-before, #tasks .drop-after, #routines .drop-before, #routines .drop-after { position:relative }
+#tasks .drop-before::before, #tasks .drop-after::after,
+#routines .drop-before::before, #routines .drop-after::after {
+  /* A border stays visible in forced colors, where painted backgrounds merge. */
+  content:""; position:absolute; inset-inline:4px; height:0;
+  border-top:3px solid var(--focus); border-radius:999px; pointer-events:none; z-index:1;
+}
+#tasks .drop-before::before, #routines .drop-before::before { top:-1.5px }
+#tasks .drop-after::after, #routines .drop-after::after { bottom:-1.5px }
+#tasks .entry:first-child.drop-before::before, #routines .entry:first-child.drop-before::before { top:0 }
+#tasks .entry:last-child.drop-after::after, #routines .entry:last-child.drop-after::after { bottom:0 }
 #contents .task-dialog-name { margin:0 0 8px; padding:6px 10px; background:var(--wash); border-radius:var(--control); font-weight:bold; line-height:1.45; white-space:normal; overflow-wrap:anywhere }
 #contents .task-choice-group { display:flex; flex-wrap:wrap; gap:6px; white-space:normal; line-height:1.4 }
 #contents .task-choice { display:inline-flex; align-items:center; gap:6px }
@@ -146,7 +155,11 @@ dialog::backdrop { background:#26361c66 }
 #contents .task-editor input { margin:0 }
 #contents .task-error { margin:0; color:var(--urgent); font-size:var(--small); font-weight:bold }
 #contents .task-error:empty { display:none }
-#contents .task-actions { display:flex; flex-wrap:wrap; gap:6px }
+#contents .task-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
+#contents .task-editor .task-actions { column-gap:clamp(4px,1.6vw,8px) }
+#contents .task-actions .task-save { margin-left:auto }
+#contents .task-danger { background:#fdecec; border-color:#c96d68; color:#8f241e }
+#contents .task-danger:hover:enabled { background:#f9d8d6 }
 #contents .hidden-task { display:flex; align-items:center; gap:8px; justify-content:space-between }
 .done-dot { color:#418143 }
 
@@ -159,8 +172,6 @@ dialog::backdrop { background:#26361c66 }
 #routines .entry[data-cycle=quarterly], #routines .entry[data-cycle=semiannual], .routine-wait-row[data-cycle=quarterly], .routine-wait-row[data-cycle=semiannual] { background:#FFD6A0 }
 #routines .entry[data-cycle=annual], .routine-wait-row[data-cycle=annual] { background:#FFC5D3 }
 #routines .task-grip { cursor:grab; padding:4px; background:transparent; border:0 }
-#routines .drop-before { box-shadow:inset 0 3px var(--focus) }
-#routines .drop-after { box-shadow:inset 0 -3px var(--focus) }
 #routine-waiting { overflow:auto; max-height:38%; min-height:0 }
 .routine-wait-row { padding:6px 8px; border-radius:7px; margin:3px 0; border-bottom:1px solid #d6d2b9; display:grid; grid-template-columns: minmax(0,1fr) auto; gap:3px }
 .routine-wait-row .name { text-align:left; overflow:hidden; text-overflow:ellipsis; }
