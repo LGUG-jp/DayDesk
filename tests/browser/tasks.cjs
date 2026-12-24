@@ -60,6 +60,7 @@ async function run(ctx) {
   await row.locator('.name').click();
   await p.getByLabel('締め切り（任意）').fill('2028-02-29');
   await p.getByRole('button', { name: '保存', exact: true }).click();
+  assert.equal(await row.evaluate(r => r.querySelector('.task-progress')?.nextElementSibling === r.querySelector('.task-weight')), true);
   await row.locator('.task-progress').click();
   assert.equal(await p.locator('#contents .task-dialog-name').innerText(), '会議 <付箋>');
   await p.getByRole('button', { name: '回答待ち', exact: true }).click();

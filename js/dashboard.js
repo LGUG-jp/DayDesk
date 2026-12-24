@@ -58,7 +58,7 @@ function weightIcon(level) {
 function refreshWeights() {
   document.querySelectorAll('#tasks [data-weight]').forEach(row => {
     row.querySelector('.weight-icon')?.remove();
-    row.querySelector('.name').after(weightIcon(Number(row.dataset.weight)));
+    (row.querySelector('.status-dot') || row.querySelector('.name')).after(weightIcon(Number(row.dataset.weight)));
   });
 }
 $('.portrait').append(iconImage(ICONS.mascot,'mascot-icon'));
@@ -94,9 +94,8 @@ function appendRow(list, name, badge, traits) {
     status.title = statuses[traits.status];
     status.setAttribute('role','img');
     status.setAttribute('aria-label',statuses[traits.status]);
-    check.before(status);
     row.dataset.weight = traits.weight;
-    row.append(weightIcon(traits.weight));
+    row.append(status, weightIcon(traits.weight));
     label.onclick = () => show('全文',[name,badge?.[1] || '',statuses[traits.status],weights[traits.weight]]);
   }
   if (badge) row.append(element('span',badge[1],'badge '+badge[0]));

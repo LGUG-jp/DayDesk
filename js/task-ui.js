@@ -171,7 +171,7 @@ function taskControls({getDoc, commit, button}) {
     };
     bindGrip(grip,row,t.id);
     const label=row.querySelector('.name');label.title=t.name+'（編集）';label.onclick=()=>edit(t);
-    row.prepend(grip,progress);label.after(weight);
+    row.prepend(grip);label.after(progress,weight);
   }
   function hidden(){
     const box=contents('今日はしない'), doc=getDoc(), {states}=PaletteData.replay(doc);
