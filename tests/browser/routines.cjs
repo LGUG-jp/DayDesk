@@ -116,7 +116,14 @@ async function main() {
     );
     assert.equal(new Set(colors).size, 5);
     await make('朝のチェック', 'daily', '08:30');
+    // Before 08:30 the new row is waiting; a collapsed list has no focusable row.
+    assert.deepEqual(errors, [], 'adding a future routine with waiting collapsed must not throw');
+    assert.equal(await p.evaluate(() => document.activeElement.id), 'new-routine');
     await p.locator('#waiting').click();
+    const waitingName = p.locator('#routine-waiting .name').filter({ hasText: '朝のチェック' });
+    await waitingName.click();
+    await click('保存'); // unchanged, still in the expanded waiting list
+    assert.equal(await waitingName.evaluate(el => el === document.activeElement), true);
     assert((await p.locator('#routine-waiting').innerText()).includes('08:30'));
     assert.deepEqual(await geometry(), original);
     await p.clock.fastForward(60000);

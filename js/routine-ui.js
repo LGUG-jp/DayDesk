@@ -25,7 +25,7 @@ function routineControls({ getDoc, commit, button }) {
   const focus = (id, sel = '.task-grip') => {
     const row =
       [...list.children].find((x) => x.dataset.itemId === id) ||
-      (!waiting.hidden && [...waiting.children].find((x) => x.dataset.itemId === id));
+      (waiting.hidden ? null : [...waiting.children].find((x) => x.dataset.itemId === id));
     (row?.querySelector(sel) || $('#new-routine')).focus();
   };
   const move = (id, pos) => {
