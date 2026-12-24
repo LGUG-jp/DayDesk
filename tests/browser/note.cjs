@@ -250,11 +250,26 @@ async function main() {
       assert.deepEqual(await geometry(p), geom720Full);
       await p.setViewportSize({ width: 1920, height: 1080 });
 
-      // 9. Mode switch isolates sample memo and preserves personal memo.
+      // 9. The settings switch and header shortcut separate both the memo and unsent task drafts.
+      const quick = p.locator('#add input');
+      await quick.fill('個人用の架空下書き');
       await p.locator('#guide').click();
       await p.locator('#mode').selectOption({ index: 0 });
       assert.ok((await note.inputValue()).includes('水曜の会議は第2会議室'));
-      await p.locator('#mode-exit').click();
+      assert.equal(await quick.inputValue(), '', 'personal draft must not appear in a sample');
+      await quick.fill('見本にだけ入力した架空下書き');
+      await p.locator('#guide').click();
+      await p.locator('#mode').selectOption('many');
+      assert.equal(await quick.inputValue(), '', 'changing sample resets its draft');
+      await quick.fill('架空の見本用タスク');
+      await quick.press('Enter');
+      assert.equal(await p.locator('#tasks .name').last().textContent(), '架空の見本用タスク');
+      await quick.fill('個人用に持ち込まない見本の下書き');
+      await p.locator('#mode-exit').focus();
+      await p.keyboard.press('Enter');
+      assert.equal(await quick.inputValue(), '個人用の架空下書き', 'return restores only personal draft');
+      assert.equal(await p.locator('#tasks .name').count(), 0, 'sample task was not persisted');
+      assert.equal(await p.evaluate(() => document.activeElement.id), 'guide', 'return shortcut restores keyboard focus');
       assert.equal(await note.inputValue(), longLines);
 
       // 10. Optional screenshot with clean synthetic memo content.

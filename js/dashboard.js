@@ -170,9 +170,20 @@ for (const [value, text] of [
   if (value === 'personal') opt.selected = true;
   modeSelect.append(opt);
 }
-function syncModeExit() {
-  const exit = $('#mode-exit');
-  if (exit) exit.hidden = modeSelect.value === 'personal';
+// A quick-add draft is not saved, but must not cross the personal/sample boundary.
+let displayedMode = modeSelect.value;
+let personalTaskDraft = '';
+function syncModeControls() {
+  const next = modeSelect.value;
+  if (displayedMode !== next) {
+    const input = $('#add input');
+    if (displayedMode === 'personal') personalTaskDraft = input.value;
+    input.value = next === 'personal' ? personalTaskDraft : '';
+    if (next === 'personal') personalTaskDraft = '';
+    displayedMode = next;
+  }
+  $('#mode-exit').hidden = next === 'personal';
+  if (dialog.open) dialog.close();
 }
 function modeRow() {
   const label = element('label', '表示データ ', 'display-option');
@@ -182,6 +193,7 @@ function modeRow() {
 $('#mode-exit').onclick = () => {
   modeSelect.value = 'personal';
   modeSelect.dispatchEvent(new Event('change'));
+  $('#guide').focus(); // The shortcut itself is no longer visible.
 };
 function reset() {
   const mode = modeSelect.selectedIndex;
@@ -203,7 +215,7 @@ function reset() {
   counts();
   drawPlans();
 }
-modeSelect.onchange = () => { syncModeExit(); if (dialog.open) dialog.close(); reset(); };
+modeSelect.onchange = () => { syncModeControls(); reset(); };
 $('#add').onsubmit = event => {
   event.preventDefault();
   const input = $('#add input');
@@ -247,5 +259,5 @@ $('#guide').onclick = () => {
   label.append(select);
   $('#contents').append(label, modeRow());
 };
-syncModeExit();
+syncModeControls();
 if (modeSelect.value !== 'personal') reset();

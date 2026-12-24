@@ -654,8 +654,7 @@ const readCommittedGrowth = (() => {
     countdowns.render();
   }
   modeSelect.onchange = () => {
-    syncModeExit();
-    if (dialog.open) dialog.close();
+    syncModeControls();
     feedback.clear();
     levelNotices.clear();badges.clear();badges.refresh();
     if (personal()) render();
