@@ -121,11 +121,29 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
       Array.from({ length: 12 }, (_, i) => [i + 1, i + 1 + '月']),
       initial.month,
     );
-    const dom = select(
-      '指定日',
-      [...Array.from({ length: 31 }, (_, i) => [i + 1, i + 1 + '日']), ['last', '月末']],
-      initial.monthDay,
-    );
+    let selectedMonthDay = String(initial.monthDay);
+    const dom = element('fieldset', '', 'routine-day-picker');
+    dom.append(element('legend', '指定日'));
+    const domGrid = element('div', '', 'routine-day-grid');
+    const domOptions = [
+      ...Array.from({ length: 31 }, (_, i) => [String(i + 1), String(i + 1), i + 1 + '日']),
+      ['last', '月末', '月末'],
+    ];
+    for (const [val, text, aria] of domOptions) {
+      const b = button(text, () => {
+        if (selectedMonthDay === val) return;
+        selectedMonthDay = val;
+        domGrid.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.value === val)));
+        update();
+      });
+      b.dataset.value = val;
+      b.setAttribute('aria-label', aria);
+      b.setAttribute('aria-pressed', String(selectedMonthDay === val));
+      if (val === 'last') b.className = 'routine-day-last';
+      domGrid.append(b);
+    }
+    dom.append(domGrid);
+    form.append(dom);
     const mode = select('休日の場合', Object.entries(modeLabels), initial.holidayMode);
     const [targets, flags] = checks(
       '調整対象',
@@ -140,12 +158,13 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
     const err = element('span', '', 'task-error');
     err.setAttribute('role', 'alert');
     const save = element('button', old ? '保存' : '追加');
+    save.type = 'submit';
     form.append(preview, err, save);
     const opts = () => ({
       frequency: freq.value,
       time: freq.value === 'daily' ? time.value : '00:00',
       weekdays: freq.value === 'weekly' ? days.filter((i) => i.checked).map((i) => +i.value) : [],
-      monthDay: dom.value === 'last' ? 'last' : Number(dom.value),
+      monthDay: selectedMonthDay === 'last' ? 'last' : Number(selectedMonthDay),
       month: Number(month.value),
       holidayMode: mode.value,
       weekend: flags[0].checked,
@@ -157,7 +176,7 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
       time.parentNode.hidden = v.frequency !== 'daily';
       week.hidden = v.frequency !== 'weekly';
       month.parentNode.hidden = !['quarterly', 'semiannual', 'annual'].includes(v.frequency);
-      dom.parentNode.hidden = ['daily', 'weekly'].includes(v.frequency);
+      dom.hidden = ['daily', 'weekly'].includes(v.frequency);
       targets.hidden = v.holidayMode === 'none';
       err.textContent = '';
       if (!C.valid(v)) {

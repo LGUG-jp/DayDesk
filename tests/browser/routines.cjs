@@ -62,7 +62,8 @@ async function main() {
         await get('起点月・指定月').selectOption('12');
       }
       if (['annual', 'semiannual', 'quarterly', 'monthly'].includes(cycle)) {
-        await get('指定日').selectOption('22');
+        assert.equal(await p.locator('.routine-day-grid button').count(), 32);
+        await p.getByRole('group', { name: '指定日', exact: true }).getByRole('button', { name: '22日', exact: true }).click();
       }
       await click('追加');
       await stable();
@@ -236,7 +237,7 @@ async function main() {
     await get('ルーチン名').fill(item);
     await get('周期').selectOption('annual');
     await get('起点月・指定月').selectOption('4');
-    await get('指定日').selectOption('1');
+    await p.getByRole('group', { name: '指定日', exact: true }).getByRole('button', { name: '1日', exact: true }).click();
     await click('追加');
     await stable();
     if (await p.locator('#waiting').getAttribute('aria-expanded') !== 'true') {
