@@ -59,9 +59,37 @@ async function main() {
         await get('金').check();
       }
       if (['annual', 'semiannual', 'quarterly'].includes(cycle)) {
-        const selectRects = await p.locator('.routine-editor .routine-select-row:not([hidden]) select').evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; }));
-        assert.equal(selectRects.length, 4);
-        assert(selectRects.every(([l, r]) => Math.abs(l - selectRects[0][0]) <= 1 && Math.abs(r - selectRects[0][1]) <= 1), 'routine selects should align on both edges');
+        const selects = p.locator('.routine-editor .routine-select-row:not([hidden]) select');
+        async function assertAligned() {
+          const rects = await selects.evaluateAll(els => els.map(el => {
+            const {left, right} = el.getBoundingClientRect();
+            return [left, right];
+          }));
+          assert.equal(rects.length, 4);
+          assert(rects.every(([l, r]) => Math.abs(l - rects[0][0]) <= 1 && Math.abs(r - rects[0][1]) <= 1),
+            'routine selects should align on both edges');
+        }
+        await assertAligned();
+        if (cycle === 'annual') {
+          const originalViewport = p.viewportSize();
+          try {
+            await p.setViewportSize({width: 320, height: 568});
+            await assertAligned();
+            const [available, needed] = await get('休日の場合').evaluate(el => {
+              const available = el.getBoundingClientRect().width;
+              // The native max-content width includes the longest option, padding and arrow.
+              const probe = el.cloneNode(true);
+              probe.style.cssText = 'position:absolute;visibility:hidden;width:max-content';
+              el.after(probe);
+              const needed = probe.getBoundingClientRect().width;
+              probe.remove();
+              return [available, needed];
+            });
+            assert(available + 1 >= needed, `holiday select must show the whole label: ${available} < ${needed}px`);
+          } finally {
+            await p.setViewportSize(originalViewport);
+          }
+        }
         await get('指定月').selectOption('12');
       }
       if (['annual', 'semiannual', 'quarterly', 'monthly'].includes(cycle)) {

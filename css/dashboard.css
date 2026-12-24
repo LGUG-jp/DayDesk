@@ -178,7 +178,8 @@ dialog::backdrop { background:#26361c66 }
 .routine-wait-row .detail { grid-column:1/-1; font-size:.85rem; overflow-wrap:anywhere }
 .routine-editor { display:grid; align-items:start; gap:8px; line-height:1.4 }
 .routine-editor label { display:block }
-.routine-editor .routine-select-row { display:grid; grid-template-columns:6em minmax(0,1fr); align-items:center; gap:8px }
+/* 通常は6文字幅。狭いダイアログでは最長ラベル「休日の場合」の5文字まで詰め、選択中の文言を隠さない。 */
+.routine-editor .routine-select-row { display:grid; grid-template-columns:clamp(5em,38%,6em) minmax(0,1fr); align-items:center; gap:8px }
 .routine-editor .routine-select-row select { width:100%; min-width:0 }
 .routine-editor fieldset { margin:0; padding:5px; border:1px solid #b7b08b; border-radius:5px }
 #contents .routine-editor input:not([type=checkbox]) { margin:3px 0 }
