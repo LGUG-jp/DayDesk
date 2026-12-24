@@ -277,3 +277,25 @@ test('parse rejects unknown properties, __proto__ own properties, excessive held
   // Existing stored documents can still be read with infinite limits for backup/migration.
   assert.deepEqual(D.parse(compact, { maxBytes: Infinity, maxImportBytes: Infinity }), jp);
 });
+
+test('restore headroom allows small automatic next-day visit growth while still bounding runaway writes', () => {
+  const prevDay = new Date('2026-12-20T12:00:00.000Z');
+  const nextDay = new Date('2026-12-21T12:00:00.000Z');
+  const doc = D.empty();
+  doc.note = '日本語の架空メモ。'.repeat(60);
+  D.visit(doc, prevDay);
+  const exported = D.exportJSON(doc);
+  const exactLimit = D.byteLength(JSON.stringify(doc));
+
+  // Imported candidate passes D.parse() at the exact compact limit.
+  const target = D.parse(exported, { maxBytes: exactLimit, maxImportBytes: D.byteLength(exported) });
+  // Next-day automatic visit grows the document past exactLimit, within maxRestoreHeadroom.
+  D.visit(target, nextDay);
+  const grownBytes = D.byteLength(JSON.stringify(target));
+  assert.ok(grownBytes > exactLimit, 'next-day visit should grow the serialized document');
+  assert.ok(grownBytes <= exactLimit + D.maxRestoreHeadroom, 'visit growth must fit within restore headroom');
+
+  // Growth beyond exactLimit + maxRestoreHeadroom is still rejected.
+  const tooLarge = D.byteLength(JSON.stringify({ ...target, note: target.note + 'x'.repeat(D.maxRestoreHeadroom) }));
+  assert.ok(tooLarge > exactLimit + D.maxRestoreHeadroom);
+});

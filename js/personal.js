@@ -503,8 +503,10 @@ const readCommittedGrowth = (() => {
         PaletteTasks.resume(target, now);
         PaletteRoutines.sync(target, now);
         seedEvidence(target,now);target.badgeAwards=PaletteBadges.project(target).earned;
+        // Allow headroom for automatic visit/sync/badgeAwards appended during restore
+        // after D.parse() has already validated the imported document against maxBytes.
         const json = JSON.stringify(target);
-        if (D.byteLength(json) > D.maxBytes)
+        if (D.byteLength(json) > D.maxBytes + D.maxRestoreHeadroom)
           throw Error('保存データの上限を超えています。');
         rev = await S.write(db, rev, json);
         growth.accept(json, publishedTail = target.events.at(-1), true);
