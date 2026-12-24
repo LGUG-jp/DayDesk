@@ -98,9 +98,15 @@ function quoteControls({read,add,remove,personal,ready,back,onDisplay}) {
       if(kind==='add'){draft='';if(owns())view.field.value='';}
       else confirmId=null;
     }
-    if(owns())view.status.textContent=success?(kind==='add'?'追加しました。':'削除しました。'):
-      kind==='add'?'保存できませんでした。まだ登録されていません。入力内容はこの画面に残っています。再読み込み前に必要な言葉をコピーしてください。セーブ・ロードから状態を確認後、再度追加してください。':
-      '保存できませんでした。言葉は削除されていません。セーブ・ロードから状態を確認後、再度削除してください。';
+    if(owns()){
+      if(success)view.status.textContent=kind==='add'?'追加しました。':'削除しました。';
+      else{
+        const recovery='この画面を閉じ、画面上部の「未保存・対処」（通常は「セーブ・ロード」）で保存状態を確認してから、';
+        view.status.textContent=kind==='add'
+          ? '保存できませんでした。まだ登録されていません。再読み込み前に必要な言葉をコピーしてください。'+recovery+'もう一度追加してください。'
+          : '保存できませんでした。言葉は削除されていません。'+recovery+'もう一度削除してください。';
+      }
+    }
     sync();
     if(owns()){
       if(kind==='add')view.field.focus({preventScroll:true});
