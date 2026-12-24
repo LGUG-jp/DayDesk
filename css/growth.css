@@ -26,8 +26,6 @@ dialog:has(.growth-journal) > .line {z-index:1}
 .growth-pages {display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.9rem}
 .growth-rules {display:grid;grid-template-columns:1.2fr 1fr;font-size:.95rem}
 .growth-rules dt,.growth-rules dd {margin:0;padding:6px 3px;border-bottom:1px solid var(--line)}
-#contents > .display-option {display:block}
-#contents > .display-option > input[type=checkbox] {width:auto;margin-inline-end:6px}
 
 .growth-history strong {align-self:center;border-radius:8px;padding:1px 6px;white-space:nowrap}
 .growth-history [data-reward=small] strong {background:#dff3ff;color:#225474}
