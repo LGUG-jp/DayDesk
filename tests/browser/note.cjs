@@ -254,11 +254,27 @@ async function main() {
       const quick = p.locator('#add input');
       await quick.fill('個人用の架空下書き');
       await p.locator('#guide').click();
+      assert.equal(await p.locator('#contents .settings-section').count(), 2, 'personal settings has two grouped sections');
+      assert.equal(await p.locator('#contents .settings-toggle').count(), 3, 'personal settings renders toggle switches');
+      assert.equal(await p.locator('#contents .settings-link').count(), 2, 'personal settings renders tool link rows');
+      assert.equal(await p.locator('#contents .settings-footer').count(), 1, 'personal settings renders holiday footer');
       await p.locator('#mode').focus();
       await p.keyboard.press('ArrowUp');
       assert.equal(await p.evaluate(() => document.querySelector('dialog').open), true, 'mode keyboard change keeps settings open');
       assert.equal(await p.evaluate(() => document.activeElement?.id), 'mode', 'mode keyboard change keeps focus on #mode');
-      assert.equal(await p.locator('#contents label').first().evaluate((el) => getComputedStyle(el).display), 'block', 'sample weight theme label sits on its own line');
+      const sampleLayout = await p.evaluate(() => {
+        const notice = document.querySelector('#contents .settings-notice');
+        const row = document.querySelector('#contents .settings-row');
+        if (!notice || !row) return null;
+        return {
+          display: getComputedStyle(row).display,
+          noticeBottom: notice.getBoundingClientRect().bottom,
+          rowTop: row.getBoundingClientRect().top,
+        };
+      });
+      assert.ok(sampleLayout, 'sample settings renders notice and row');
+      assert.equal(sampleLayout.display, 'flex', 'sample weight theme row uses flex layout');
+      assert.ok(sampleLayout.rowTop >= sampleLayout.noticeBottom - 1, 'sample weight theme row sits below notice');
       await p.locator('#mode').selectOption({ index: 0 });
       assert.equal(await p.evaluate(() => document.querySelector('dialog').open), true);
       assert.equal(await p.evaluate(() => document.activeElement?.id), 'mode');

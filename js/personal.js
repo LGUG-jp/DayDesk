@@ -785,7 +785,7 @@ const readCommittedGrowth = (() => {
     render();
   });
   route($('#guide'), 'onclick', () => {
-    show('表示設定', ['重さの値は変えず、絵柄だけ切り替えます。']);
+    show('表示設定', []);
     viewedHints.add('settings');
     const s = document.createElement('select');
     s.setAttribute('aria-label', '重さのテーマ');
@@ -797,26 +797,87 @@ const readCommittedGrowth = (() => {
       mark();
       render();
     };
-    const h=PaletteHolidays.calendar, info=element('p',h
-      ? '祝日：内閣府「国民の祝日について」公式CSV（公共データ利用規約第1.0版）を日付・名称に変換。'+h.first+'～'+h.last+'年、'+h.count+'件。取得 '+h.retrieved+'、変換 '+h.converted+'。'
-      : '祝日データが未確認です。祝日調整時は元の指定日で暫定表示します。');
-    const label=element('label','','display-option'), motion=document.createElement('input');
-    motion.type='checkbox'; motion.checked=doc.settings.animations!==false;
-    motion.onchange=()=>{doc.settings.animations=motion.checked;feedback.clear();syncLevels();mark();};
-    label.append(motion,'達成演出を表示する');
-    const growthLabel=element('label','','display-option'), toggle=document.createElement('input');
-    toggle.type='checkbox'; toggle.checked=doc.settings.showGrowth!==false;
-    toggle.onchange=()=>{doc.settings.showGrowth=toggle.checked;syncJournal();syncLevels();mark();};
-    growthLabel.append(toggle,'成長記録・レベルを表示する');
-    const hintLabel=element('label','','display-option'), hintToggle=document.createElement('input');
-    hintToggle.type='checkbox'; hintToggle.checked=doc.settings.showGrowthHints!==false;
-    hintToggle.onchange=()=>{doc.settings.showGrowthHints=hintToggle.checked;if(!hintToggle.checked)levelNotices.clearHints();mark();};
-    hintLabel.append(hintToggle,'レベルアップ時のワンポイント案内を表示する');
-    const quoteButton=button('今日の一言を編集',quoteView.open);
-    quoteButton.id='quote-settings';
-    const activityButton=button('活動記録',activity.open);activityButton.id='activity-open';
-    const actions=element('div','','settings-actions');actions.append(quoteButton,activityButton);
-    $('#contents').append(s,label,growthLabel,hintLabel,modeRow(),actions,info);
+    const makeToggle = (labelText, checked, onchange) => {
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.className = 'settings-toggle';
+      input.checked = checked;
+      input.setAttribute('aria-label', labelText);
+      input.onchange = onchange;
+      return input;
+    };
+    const motion = makeToggle('達成演出を表示する', doc.settings.animations !== false, () => {
+      doc.settings.animations = motion.checked;
+      feedback.clear();
+      syncLevels();
+      mark();
+    });
+    let hintRow, hintDesc;
+    const syncHintRow = () => {
+      const dim = !toggle.checked;
+      hintRow?.classList.toggle('is-dim', dim);
+      if (hintDesc)
+        hintDesc.textContent = dim
+          ? '成長記録・レベルがオンのときに表示'
+          : '使い方のヒントをレベルアップ時に表示';
+    };
+    const toggle = makeToggle('成長記録・レベルを表示する', doc.settings.showGrowth !== false, () => {
+      doc.settings.showGrowth = toggle.checked;
+      syncHintRow();
+      syncJournal();
+      syncLevels();
+      mark();
+    });
+    const hintToggle = makeToggle(
+      'レベルアップ時のワンポイント案内を表示する',
+      doc.settings.showGrowthHints !== false,
+      () => {
+        doc.settings.showGrowthHints = hintToggle.checked;
+        if (!hintToggle.checked) levelNotices.clearHints();
+        mark();
+      },
+    );
+    hintRow = settingsRow(
+      'レベルアップ時のワンポイント案内を表示する',
+      '使い方のヒントをレベルアップ時に表示',
+      hintToggle,
+      { sub: true, descId: 'settings-hints-desc' },
+    );
+    hintDesc = hintRow.querySelector('.settings-row-desc');
+    syncHintRow();
+    const quoteButton = settingsLinkRow(
+      'quote-settings',
+      '今日の一言を編集',
+      'ヘッダーに日替わり表示する一言を追加・削除',
+      quoteView.open,
+    );
+    const activityButton = settingsLinkRow(
+      'activity-open',
+      '活動記録',
+      '年間カレンダーで完了数と利用日を振り返る',
+      activity.open,
+    );
+    const h = PaletteHolidays.calendar;
+    const info = element(
+      'p',
+      h
+        ? '祝日：内閣府「国民の祝日について」公式CSV（公共データ利用規約第1.0版）を日付・名称に変換。' +
+            h.first + '～' + h.last + '年、' + h.count + '件。取得 ' + h.retrieved + '、変換 ' + h.converted + '。'
+        : '祝日データが未確認です。祝日調整時は元の指定日で暫定表示します。',
+      'settings-footer',
+    );
+    const panel = element('div', '', 'settings-panel');
+    panel.append(
+      settingsSection('見た目と演出', [
+        settingsRow('重さアイコンのテーマ', '重さの値は変えず、絵柄だけ切り替え', s, { descId: 'settings-theme-desc' }),
+        settingsRow('達成演出を表示する', 'タスク完了時のぴよちくアニメーション', motion, { descId: 'settings-motion-desc' }),
+        settingsRow('成長記録・レベルを表示する', '経験値バーと成長記録ボタンを表示', toggle, { descId: 'settings-growth-desc' }),
+        hintRow,
+      ]),
+      settingsSection('記録・ツール・表示データ', [quoteButton, activityButton, modeRow()]),
+      info,
+    );
+    $('#contents').replaceChildren(panel);
   });
   route($('#history'), 'onclick', () => {viewedHints.add('history');history.open();});
   notice.onclick = manage;

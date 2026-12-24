@@ -255,3 +255,65 @@ header > .brand,header > time,header > button,header > label {flex-shrink:0}
 @media (min-width:1101px) and (max-width:1250px) {
   .daily span {position:absolute;inline-size:1px;block-size:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 }
+
+/* Display settings dialog: aligned list rows scoped strictly to .settings-panel. */
+.settings-panel {display:grid;gap:16px;white-space:normal;line-height:1.45;padding-bottom:4px}
+.settings-notice {margin:0;padding:10px 14px;border-radius:12px;background:var(--wash);border:1px solid #d9c273;font-size:var(--small);line-height:1.55}
+.settings-section {display:grid;gap:8px}
+.settings-heading {margin:0;font-size:var(--caption);font-weight:700;color:var(--olive);letter-spacing:.03em;display:flex;align-items:center;gap:6px}
+.settings-heading::before {content:"";width:4px;height:13px;border-radius:2px;background:var(--orange);flex:none}
+.settings-group {background:#fffdf6;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.settings-row {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 14px;border-bottom:1px solid var(--line)}
+.settings-row:last-child {border-bottom:0}
+.settings-row-body {min-width:0;display:grid;gap:2px}
+.settings-row-title {font-size:.95rem;font-weight:600;color:var(--ink);line-height:1.35}
+.settings-row-desc {font-size:var(--caption);color:#5b6948;line-height:1.45}
+.settings-row select {flex:none;max-width:100%;border:1.5px solid var(--olive);background:#fffdf6;padding:6px 10px}
+button.settings-link {width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;text-align:left;white-space:normal;font-size:inherit}
+button.settings-link:last-child {border-bottom:0}
+button.settings-link:hover:enabled {background:var(--wash)}
+button.settings-link:focus-visible {outline-offset:-3px}
+.settings-chevron {font-size:1.2rem;font-weight:700;color:var(--olive);flex:none;line-height:1}
+.settings-subrow {background:rgba(216,211,173,.16)}
+.settings-subrow .settings-row-body {padding-left:10px;border-left:2px solid var(--line)}
+.settings-subrow.is-dim {opacity:.68}
+#contents .settings-toggle {
+  appearance:none;
+  position:relative;
+  flex:none;
+  width:42px;
+  height:24px;
+  margin:0;
+  padding:0;
+  border:1.5px solid #9da085;
+  border-radius:999px;
+  background:#d5d2be;
+  transition:background .15s ease, border-color .15s ease;
+}
+#contents .settings-toggle::after {
+  content:"";
+  position:absolute;
+  top:2px;
+  left:2px;
+  width:17px;
+  height:17px;
+  border-radius:50%;
+  background:#fffdf6;
+  box-shadow:0 1px 2px rgba(35,55,25,.24);
+  transition:transform .15s ease;
+}
+#contents .settings-toggle:checked {background:var(--olive);border-color:var(--olive)}
+#contents .settings-toggle:checked::after {transform:translateX(18px)}
+.settings-footer {margin:0;padding-top:10px;border-top:1px solid var(--line);font-size:var(--caption);color:#5b6948;line-height:1.55}
+@media (prefers-reduced-motion: reduce) {
+  #contents .settings-toggle, #contents .settings-toggle::after {transition:none}
+}
+@media (forced-colors: active) {
+  #contents .settings-toggle {forced-color-adjust:none;background:Canvas;border-color:ButtonText}
+  #contents .settings-toggle::after {background:ButtonText}
+  #contents .settings-toggle:checked {background:Highlight;border-color:Highlight}
+  #contents .settings-toggle:checked::after {background:HighlightText}
+}
+@media (max-width:440px) {
+  .settings-row:has(select) {flex-direction:column;align-items:stretch;gap:6px}
+}
