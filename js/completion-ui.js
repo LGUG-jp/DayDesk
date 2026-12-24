@@ -16,7 +16,9 @@ const PaletteCompletionUI = (() => {
   function create(portrait, output) {
     const wrapper = portrait.querySelector('.mascot-icon');
     const prefersReduced = matchMedia('(prefers-reduced-motion: reduce)');
-    let held = 'normal', enabled = true, serial = 0, timeout, pending, ghost, ghostTimer;
+    let held = 'normal', enabled = true, serial = 0, timeout, pending;
+    const listStates = new Map();
+    const closingTimers = new WeakMap();
     const slots = Object.create(null);
     const makeImage = src => {
       const img = new Image();
@@ -45,6 +47,56 @@ const PaletteCompletionUI = (() => {
       }
     }
     const moving = () => enabled && !prefersReduced.matches;
+    function clearClosing(list) {
+      if (!list?.isConnected) return;
+      for (const el of list.querySelectorAll('.completion-gap-closing')) {
+        clearTimeout(closingTimers.get(el));
+        closingTimers.delete(el);
+        el.classList.remove('completion-gap-closing');
+        if (!el.dataset.completionGap) el.style.marginTop = '';
+      }
+    }
+    function clearListAccent(list, animateCollapse = false) {
+      const state = listStates.get(list);
+      if (state) {
+        clearTimeout(state.pendingTimer);
+        state.frame?.remove();
+        for (const entry of state.ghosts) clearTimeout(entry.timer);
+        listStates.delete(list);
+      }
+      if (!list?.isConnected) return;
+      const heldRows = [...list.querySelectorAll('[data-completion-gap]')];
+      if (!heldRows.length) {
+        if (!animateCollapse) clearClosing(list);
+        return;
+      }
+      if (animateCollapse && moving()) {
+        for (const el of heldRows) {
+          delete el.dataset.completionGap;
+          el.classList.add('completion-gap-closing');
+        }
+        void list.offsetHeight;
+        for (const el of heldRows) {
+          el.style.marginTop = '';
+          const finish = () => {
+            clearTimeout(closingTimers.get(el));
+            closingTimers.delete(el);
+            el.classList.remove('completion-gap-closing');
+          };
+          el.addEventListener('transitionend', e => {
+            if (e.target === el && e.propertyName === 'margin-top') finish();
+          }, {once:true});
+          closingTimers.set(el, setTimeout(finish, 260));
+        }
+      } else {
+        clearClosing(list);
+        for (const el of heldRows) {
+          delete el.dataset.completionGap;
+          el.classList.remove('completion-gap-closing');
+          el.style.marginTop = '';
+        }
+      }
+    }
     function clearMotion() {
       ++serial;
       clearTimeout(timeout);
@@ -53,9 +105,14 @@ const PaletteCompletionUI = (() => {
       still();
     }
     function clearAccents() {
-      clearTimeout(ghostTimer);
-      ghost?.remove();
-      ghost = null;
+      for (const list of [...listStates.keys()]) clearListAccent(list, false);
+      for (const el of document.querySelectorAll('[data-completion-gap], .completion-gap-closing')) {
+        clearTimeout(closingTimers.get(el));
+        closingTimers.delete(el);
+        delete el.dataset.completionGap;
+        el.classList.remove('completion-gap-closing');
+        el.style.marginTop = '';
+      }
       output.classList.remove('completion-pulse');
       portrait.classList.remove('completion-react');
     }
@@ -81,32 +138,95 @@ const PaletteCompletionUI = (() => {
       el.classList.add(className);
     }
 
+    // Hold the completed row's slot on the following row until the ghost fade finishes,
+    // keeping list child counts and DOM semantics unchanged while preventing overlap.
+    function syncLayout() {
+      for (const [list, state] of [...listStates.entries()]) {
+        if (!list.isConnected || !moving()) {
+          clearListAccent(list, false);
+          continue;
+        }
+        if (!state.gaps.size) continue;
+        for (const [itemId, gap] of [...state.gaps.entries()]) {
+          const el = [...list.children].find(r => r.dataset.itemId === itemId);
+          if (!el) {
+            state.gaps.delete(itemId);
+            continue;
+          }
+          clearTimeout(closingTimers.get(el));
+          closingTimers.delete(el);
+          el.classList.remove('completion-gap-closing');
+          const applied = Number(el.dataset.completionGap) || 0;
+          const baseMarginTop = (parseFloat(getComputedStyle(el).marginTop) || 0) - applied;
+          el.style.marginTop = (baseMarginTop + gap) + 'px';
+          el.dataset.completionGap = String(gap);
+        }
+      }
+    }
+
     // Capture only noninteractive visual information before the model-driven rerender.
     // No cloned controls, duplicate IDs, text in live regions, or persistent history.
     function capture(row) {
       if (!row || !moving()) return null;
       const list = row.closest('.list');
       if (!list) return null;
+      clearClosing(list);
       const r = row.getBoundingClientRect(), l = list.getBoundingClientRect();
       if (!r.width || !r.height || r.bottom <= l.top || r.top >= l.bottom) return null;
+      let state = listStates.get(list);
+      const rowId = row.dataset.itemId;
+      const nextRow = row.nextElementSibling;
+      const nextItemId = nextRow?.dataset?.itemId || null;
+      const rowGap = (rowId && state?.gaps.get(rowId)) || 0;
+      if (rowId && state) state.gaps.delete(rowId);
+      if (nextItemId) {
+        const nextExistingGap = state?.gaps.get(nextItemId) || 0;
+        const rowPitch = Math.max(0, (nextRow.getBoundingClientRect().top - nextExistingGap) - r.top);
+        if (rowPitch > 0) {
+          if (!state) {
+            state = {frame:null, ghosts:new Set(), gaps:new Map(), pendingTimer:null};
+            listStates.set(list, state);
+          }
+          state.gaps.set(nextItemId, rowGap + nextExistingGap + rowPitch);
+          clearTimeout(state.pendingTimer);
+          state.pendingTimer = setTimeout(() => {
+            if (listStates.get(list) === state && !state.ghosts.size) clearListAccent(list, false);
+          }, 900);
+        }
+      }
       const cs = getComputedStyle(row);
       const name = row.querySelector('.name');
       return {
         list, time:performance.now(), name:name?.textContent || '',
         x:r.left-l.left, y:r.top-l.top, width:r.width, height:r.height,
-        background:cs.backgroundColor, padding:getComputedStyle(row).paddingLeft,
+        background:cs.backgroundColor, padding:cs.paddingLeft,
       };
     }
     function accentRow(snapshot) {
-      clearTimeout(ghostTimer);
-      ghost?.remove();
-      if (!snapshot || !snapshot.list.isConnected || performance.now()-snapshot.time > 700) return;
-      const r=snapshot.list.getBoundingClientRect();
-      const frame = document.createElement('div');
-      frame.className = 'completion-ghost-frame';
-      frame.inert = true;
-      frame.setAttribute('aria-hidden','true');
-      Object.assign(frame.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});
+      if (!snapshot || !snapshot.list.isConnected) return;
+      const list = snapshot.list;
+      if (performance.now()-snapshot.time > 700) {
+        const current = listStates.get(list);
+        if (current && !current.ghosts.size) clearListAccent(list, false);
+        return;
+      }
+      let state = listStates.get(list);
+      if (!state) {
+        state = {frame:null, ghosts:new Set(), gaps:new Map(), pendingTimer:null};
+        listStates.set(list, state);
+      }
+      clearTimeout(state.pendingTimer);
+      state.pendingTimer = null;
+      if (!state.frame || !state.frame.isConnected) {
+        const r = list.getBoundingClientRect();
+        const frame = document.createElement('div');
+        frame.className = 'completion-ghost-frame';
+        frame.inert = true;
+        frame.setAttribute('aria-hidden','true');
+        Object.assign(frame.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});
+        document.body.append(frame);
+        state.frame = frame;
+      }
       const row = document.createElement('div');
       row.className = 'completion-ghost';
       Object.assign(row.style,{
@@ -121,24 +241,40 @@ const PaletteCompletionUI = (() => {
       label.textContent = snapshot.name;
       check.append(stars);
       row.append(check,label);
-      frame.append(row);
-      document.body.append(frame);
-      ghost = frame;
-      ghostTimer=setTimeout(()=>{if(ghost===frame){frame.remove();ghost=null;}},720);
+      state.frame.append(row);
+      const entry = {row, timer:null};
+      state.ghosts.add(entry);
+      entry.timer = setTimeout(() => {
+        row.remove();
+        state.ghosts.delete(entry);
+        if (listStates.get(list) === state && !state.ghosts.size) clearListAccent(list, true);
+      }, 720);
     }
 
-    function play(scene, pose, allowed = enabled, {rowSnapshot} = {}) {
-      sync(pose,allowed);
-      if (!moving()) return;
+    function play(scene, pose, allowed = enabled, {rowSnapshot, rowSnapshots} = {}) {
+      const key = valid(pose) ? pose : 'normal';
+      const poseChanged = held !== key;
+      held = key;
+      enabled = allowed !== false;
+      if (!moving()) {
+        clearMotion();
+        clearAccents();
+        return;
+      }
       pulse(output,'completion-pulse');
-      accentRow(rowSnapshot);
+      const shots = rowSnapshots?.length ? rowSnapshots : (rowSnapshot ? [rowSnapshot] : []);
+      for (const shot of shots) accentRow(shot);
       if (!valid(scene)) {
+        if (poseChanged) clearMotion();
         if (!portrait.dataset.scene && !pending) pulse(portrait,'completion-react');
         return;
       }
       // Consecutive normal completions share one short portrait animation instead
       // of extending it indefinitely. Row and count feedback still fire each time.
-      if (scene === 'normal' && (portrait.dataset.scene === scene || pending?.dataset.requestedScene === scene)) return;
+      if (scene === 'normal' && (portrait.dataset.scene === scene || pending?.dataset.requestedScene === scene)) {
+        if (poseChanged) still();
+        return;
+      }
       clearMotion();
       portrait.classList.remove('completion-react');
       const run = serial;
@@ -164,11 +300,30 @@ const PaletteCompletionUI = (() => {
       img.src = motionSrc.startsWith('data:') ? motionSrc : motionSrc+'?play='+slots[scene];
     }
 
-    // Scrolling or resizing must not leave an obsolete floating row at a former position.
-    window.addEventListener('scroll', () => {ghost?.remove();ghost=null;},true);
-    window.addEventListener('resize', () => {ghost?.remove();ghost=null;});
+    // Scrolling, resizing or starting a row drag must not leave an obsolete floating row or held gap.
+    window.addEventListener('scroll', e => {
+      if (!listStates.size) return;
+      const target = e.target;
+      if (target === document || target === window) {
+        for (const list of [...listStates.keys()]) clearListAccent(list, false);
+        return;
+      }
+      for (const list of [...listStates.keys()]) {
+        if (list === target || target.contains?.(list)) clearListAccent(list, false);
+      }
+    }, true);
+    window.addEventListener('resize', () => {
+      for (const list of [...listStates.keys()]) clearListAccent(list, false);
+    });
+    document.addEventListener('dragstart', e => {
+      const list = e.target.closest?.('.list');
+      if (list && listStates.has(list)) clearListAccent(list, false);
+    });
     still();
-    return {capture,play,sync,stop};
+    function clearListAccents() {
+      for (const list of [...listStates.keys()]) clearListAccent(list, false);
+    }
+    return {capture,play,sync,stop,syncLayout,clearListAccents};
   }
   return {scenes,create, asset(key) {
     const scene = scenes[key];
