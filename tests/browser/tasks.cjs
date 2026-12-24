@@ -61,9 +61,28 @@ async function run(ctx) {
   await p.getByLabel('締め切り（任意）').fill('2028-02-29');
   await p.getByRole('button', { name: '保存', exact: true }).click();
   await row.locator('.task-progress').click();
+  assert.equal(await p.locator('#contents .task-dialog-name').innerText(), '会議 <付箋>');
   await p.getByRole('button', { name: '回答待ち', exact: true }).click();
   await row.locator('.task-weight').click();
+  assert.equal(await p.locator('#contents .task-dialog-name').innerText(), '会議 <付箋>');
   await p.getByRole('button', { name: 'ヘビー', exact: false }).first().click();
+  // Edit dialog: cancel discards progress/weight changes, save commits them together.
+  await row.locator('.name').click();
+  await p.getByRole('button', { name: '保留中', exact: true }).click();
+  await p.getByRole('button', { name: 'ライト', exact: false }).first().click();
+  await close();
+  assert.match(await row.locator('.task-progress').getAttribute('title'), /回答待ち/);
+  assert.match(await row.locator('.task-weight').getAttribute('title'), /ヘビー/);
+  await row.locator('.name').click();
+  await p.getByRole('button', { name: '着手中', exact: true }).click();
+  await p.getByRole('button', { name: 'ミドル', exact: false }).first().click();
+  await p.getByRole('button', { name: '保存', exact: true }).click();
+  assert.match(await row.locator('.task-progress').getAttribute('title'), /着手中/);
+  assert.match(await row.locator('.task-weight').getAttribute('title'), /ミドル/);
+  await row.locator('.name').click();
+  await p.getByRole('button', { name: '回答待ち', exact: true }).click();
+  await p.getByRole('button', { name: 'ヘビー', exact: false }).first().click();
+  await p.getByRole('button', { name: '保存', exact: true }).click();
   const weight = await row.locator('.weight-icon img').getAttribute('src');
   await p.locator('#guide').click();
   await p.getByLabel('重さのテーマ').selectOption({ index: 1 });
