@@ -130,11 +130,7 @@ const readCommittedGrowth = (() => {
         retryShownHints=false;
         if(mergeShownHints()) markHintMetadata();
       }
-      if(personal()) {
-        const refocus=restoreListFocus();
-        render();
-        refocus?.();
-      }
+      if(personal()) renderPreservingListFocus();
       syncLevels();
     } catch {
       // Retain the notification, not the unverified document. Retry on the
@@ -383,6 +379,30 @@ const readCommittedGrowth = (() => {
     b.onclick = fn;
     return b;
   }
+  // Keep the actual editor nodes/closures while the delete confirmation is
+  // displayed. Cancelling deletion must not discard a draft or commit it.
+  function confirmEditorDelete(question, savedName, isLive, remove, onResume) {
+    const box = $('#contents'), editorTitle = $('#title').textContent;
+    const editorNodes = [...box.childNodes];
+    const previousFocus = box.contains(document.activeElement) ? document.activeElement : null;
+    const scrollTop = dialog.scrollTop;
+    show(question, []);
+    const actions = element('div', '', 'task-actions');
+    const cancel = button('キャンセル', () => {
+      if (!dialog.open || !actions.isConnected) return;
+      if (!isLive()) { dialog.close(); return; }
+      show(editorTitle, []);
+      box.replaceChildren(...editorNodes);
+      onResume?.();
+      dialog.scrollTop = scrollTop;
+      (previousFocus?.isConnected ? previousFocus : box.querySelector('input'))?.focus({preventScroll:true});
+    });
+    actions.append(cancel, button('削除する', () => {
+      if (dialog.open && actions.isConnected) remove();
+    }));
+    box.replaceChildren(element('p', savedName), actions);
+    cancel.focus();
+  }
   function download(json, suffix = '') {
     const a = document.createElement('a'),
       url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
@@ -591,7 +611,7 @@ const readCommittedGrowth = (() => {
     el[prop] = (e) => (personal() ? fn(e) : mock?.call(el, e));
   }
   const order = (a, b) => a.order - b.order || a.id.localeCompare(b.id);
-  const tasks = taskControls({getDoc: () => doc, commit: () => { feedback.clearListAccents();rememberEvidence();mark();render(); }, button});
+  const tasks = taskControls({getDoc: () => doc, commit: () => { feedback.clearListAccents();rememberEvidence();mark();render(); }, button, confirmEditorDelete});
   const countdowns=countdownControls({getDoc:()=>doc,commit:()=>{rememberEvidence();mark();render();},button});
   const history=historyControls({getDoc:()=>doc,commit:()=>{rememberEvidence();feedback.undo(doc);PaletteRoutines.sync(doc);mark();render();},button});
   const activity=activityControls({getDoc:()=>doc,button,back:()=>{ $('#guide').click();$('#activity-open')?.focus(); }});
@@ -601,7 +621,7 @@ const readCommittedGrowth = (() => {
     else feedback.clearListAccents();
     if(failure) feedback.clear();
     rememberEvidence();PaletteRoutines.sync(doc);mark();render();
-  },button});
+  },button,confirmEditorDelete});
   function scheduleWake() {
     clearTimeout(wakeTimer);
     if (!personal() || !Number.isFinite(routineWakeAt)) return;
@@ -873,6 +893,13 @@ const readCommittedGrowth = (() => {
     displayedDay = day;
     return refresh;
   }
+  // Peer refresh and clock-driven updates are both passive redraws. Retain
+  // focus by item identity without overriding a user-directed focus change.
+  function renderPreservingListFocus() {
+    const refocus=restoreListFocus();
+    render();
+    refocus?.();
+  }
   function rollover() {
     if (!ready || storageOp) return;
     feedback.sync();
@@ -880,10 +907,10 @@ const readCommittedGrowth = (() => {
     refreshPeer();
     if (readable && !failure) {
       const changed=updateDay();
-      if (personal() && (changed || Date.now()>=routineWakeAt)) render();
+      if (personal() && (changed || Date.now()>=routineWakeAt)) renderPreservingListFocus();
     } else if (displayedDay !== D.day(new Date()) || Date.now()>=routineWakeAt) {
       displayedDay = D.day(new Date());
-      if (personal()) render();
+      if (personal()) renderPreservingListFocus();
     }
   }
   window.addEventListener('pagehide', () => {

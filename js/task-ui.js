@@ -1,5 +1,5 @@
 // Personal task controls. Persist changes exclusively through the #5 controller.
-function taskControls({getDoc, commit, button}) {
+function taskControls({getDoc, commit, button, confirmEditorDelete}) {
   const list = $('#tasks');
   const focusRow = (id, selector='.name') => {
     const row = [...list.children].find(r => r.dataset.itemId === id);
@@ -125,18 +125,11 @@ function taskControls({getDoc, commit, button}) {
     }), button('削除…',()=>{
       const live=activeTask(id);
       if(!live){dialog.close();return;}
-      const confirm=contents('タスクを削除しますか？'), confirmActions=element('div','','task-actions');
-      confirmActions.append(button('キャンセル',()=>{
-        const current=activeTask(id);
-        if(current) edit(current.t);
-        else dialog.close();
-      }),button('削除する',()=>{
+      confirmEditorDelete('タスクを削除しますか？',live.t.name,()=>activeTask(id),()=>{
         const current=activeTask(id);
         if(!current){dialog.close();return;}
         PaletteTasks.remove(current.doc,current.t);finish(id);
-      }));
-      confirm.append(element('p',live.t.name),confirmActions);
-      confirm.querySelector('button').focus();
+      });
     }));
     box.append(form,actions);name.focus();
   }

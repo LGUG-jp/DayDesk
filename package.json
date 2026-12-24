@@ -8,7 +8,7 @@
   },
   "scripts": {
     "test": "node --test \"tests/*.cjs\"",
-    "test:browser": "node tests/browser/storage.cjs && node tests/browser/tasks.cjs && node tests/browser/routines.cjs && node tests/browser/note.cjs && node tests/browser/countdown.cjs && node tests/browser/history.cjs && node tests/browser/all-data.cjs && node tests/browser/save-exit.cjs && node tests/browser/completion.cjs && node tests/browser/completion-layout.cjs && node tests/browser/completion-peer.cjs && node tests/browser/welcome.cjs",
+    "test:browser": "node tests/browser/storage.cjs && node tests/browser/tasks.cjs && node tests/browser/routines.cjs && node tests/browser/note.cjs && node tests/browser/countdown.cjs && node tests/browser/history.cjs && node tests/browser/all-data.cjs && node tests/browser/save-exit.cjs && node tests/browser/completion.cjs && node tests/browser/completion-layout.cjs && node tests/browser/completion-peer.cjs && node tests/browser/welcome.cjs && node tests/browser/editor-cancel-focus.cjs",
     "package": "node scripts/package.cjs",
     "test:package": "node --test tests/package.cjs",
     "posttest:browser": "npm run test:browser:growth && npm run test:browser:levels && npm run test:browser:quotes && node tests/browser/activity.cjs && node tests/browser/badges.cjs",

@@ -1,5 +1,5 @@
 // Personal routines UI; domain/date functions are shared by the preview, display and actions.
-function routineControls({ getDoc, commit, button }) {
+function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
   const C = PaletteCalendar,
     R = PaletteRoutines,
     list = $('#routines'),
@@ -229,34 +229,40 @@ function routineControls({ getDoc, commit, button }) {
       focus(targetId, '.name');
     };
     if (old) {
-      const actions = element('div', '', 'task-actions'),
-        s = R.describe(old);
-      const op = s.active ? 'skip' : 'return';
-      const act = button(s.active ? '今回はしない' : '今すぐ復活', () => {
+      const actions = element('div', '', 'task-actions');
+      let op;
+      const act = button('', () => {
         dialog.close();
         action(id, op);
         focus(op === 'return' ? id : null, '.name');
       });
+      const refreshAction = () => {
+        op = R.describe(live(id) || old).active ? 'skip' : 'return';
+        act.textContent = op === 'skip' ? '今回はしない' : '今すぐ復活';
+      };
+      refreshAction();
 
       actions.append(
         act,
         button('削除…', () => {
-          const b = content('ルーチンを削除しますか？'),
-            confirmActions = element('div', '', 'task-actions');
-          confirmActions.append(
-            button('キャンセル', () => edit(id)),
-            button('削除する', () => {
-              const t = live(id);
-              if (t) {
-                t.deletedAt = t.updated = now().toISOString();
-                commit();
-              }
-              dialog.close();
-              $('#new-routine').focus();
-            }),
-          );
-          b.append(element('p', live(id)?.name || old.name), confirmActions);
-          b.querySelector('button').focus();
+          const current = live(id);
+          if (!current) { dialog.close(); return; }
+          confirmEditorDelete('ルーチンを削除しますか？', current.name, () => live(id), () => {
+            const t = live(id);
+            if (t) {
+              t.deletedAt = t.updated = now().toISOString();
+              commit();
+            }
+            dialog.close();
+            $('#new-routine').focus();
+          }, () => {
+            // Time may have passed during confirmation. Refresh derived
+            // status/preview only; retain inputs and the form's error message.
+            const message = err.textContent;
+            update();
+            err.textContent = message;
+            refreshAction();
+          });
         }),
       );
       box.append(actions);
