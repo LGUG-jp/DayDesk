@@ -697,7 +697,11 @@ const readCommittedGrowth = (() => {
     input.focus();
   });
   route($('#new-routine'),'onclick',()=>routines.edit());
-  route($('#waiting'),'onclick',routines.toggle);
+  route($('#waiting'),'onclick',()=>{
+    // Toggling waiting routines rebuilds the active list and changes its viewport.
+    feedback.clearListAccents($('#routines'));
+    routines.toggle();
+  });
   function commitNote() {
     if (textareaValue(doc.note) !== note.value) {
       doc.note = note.value;

@@ -68,6 +68,6 @@ function completionFeedback(ui, enabled, personal) {
     },
     clear, sync() { if(!syncDay()) ui.sync(pose(),enabled()); },
     syncLayout() { ui.syncLayout?.(); },
-    clearListAccents() { ui.clearListAccents?.(); },
+    clearListAccents(list) { ui.clearListAccents?.(list); },
   };
 }

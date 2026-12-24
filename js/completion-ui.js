@@ -174,49 +174,49 @@ const PaletteCompletionUI = (() => {
       const r = row.getBoundingClientRect(), l = list.getBoundingClientRect();
       if (!r.width || !r.height || r.bottom <= l.top || r.top >= l.bottom) return null;
       let state = listStates.get(list);
+      if (!state) {
+        state = {frame:null, ghosts:new Set(), waiting:new Set(), gaps:new Map(), pendingTimer:null};
+        listStates.set(list, state);
+      }
       const rowId = row.dataset.itemId;
       const nextRow = row.nextElementSibling;
       const nextItemId = nextRow?.dataset?.itemId || null;
-      const rowGap = (rowId && state?.gaps.get(rowId)) || 0;
-      if (rowId && state) state.gaps.delete(rowId);
+      const rowGap = (rowId && state.gaps.get(rowId)) || 0;
+      if (rowId) state.gaps.delete(rowId);
       if (nextItemId) {
-        const nextExistingGap = state?.gaps.get(nextItemId) || 0;
+        const nextExistingGap = state.gaps.get(nextItemId) || 0;
         const rowPitch = Math.max(0, (nextRow.getBoundingClientRect().top - nextExistingGap) - r.top);
         if (rowPitch > 0) {
-          if (!state) {
-            state = {frame:null, ghosts:new Set(), gaps:new Map(), pendingTimer:null};
-            listStates.set(list, state);
-          }
           state.gaps.set(nextItemId, rowGap + nextExistingGap + rowPitch);
-          clearTimeout(state.pendingTimer);
-          state.pendingTimer = setTimeout(() => {
-            if (listStates.get(list) === state && !state.ghosts.size) clearListAccent(list, false);
-          }, 900);
         }
       }
       const cs = getComputedStyle(row);
       const name = row.querySelector('.name');
-      return {
+      const shot = {
         list, time:performance.now(), name:name?.textContent || '',
         x:r.left-l.left, y:r.top-l.top, width:r.width, height:r.height,
         background:cs.backgroundColor, padding:cs.paddingLeft,
       };
+      // Capture reserves a slot before the asynchronous save. Invalidating the layout
+      // discards both visible ghosts and shots which have not been painted yet.
+      state.waiting.add(shot);
+      clearTimeout(state.pendingTimer);
+      state.pendingTimer = setTimeout(() => {
+        state.waiting.clear();
+        if (!state.ghosts.size) clearListAccent(list, false);
+      }, 900);
+      return shot;
     }
     function accentRow(snapshot) {
-      if (!snapshot || !snapshot.list.isConnected) return;
+      if (!snapshot?.list.isConnected) return;
       const list = snapshot.list;
+      const state = listStates.get(list);
+      if (!state?.waiting.delete(snapshot)) return;
+      if (!state.waiting.size) clearTimeout(state.pendingTimer);
       if (performance.now()-snapshot.time > 700) {
-        const current = listStates.get(list);
-        if (current && !current.ghosts.size) clearListAccent(list, false);
+        if (!state.waiting.size && !state.ghosts.size) clearListAccent(list, false);
         return;
       }
-      let state = listStates.get(list);
-      if (!state) {
-        state = {frame:null, ghosts:new Set(), gaps:new Map(), pendingTimer:null};
-        listStates.set(list, state);
-      }
-      clearTimeout(state.pendingTimer);
-      state.pendingTimer = null;
       if (!state.frame || !state.frame.isConnected) {
         const r = list.getBoundingClientRect();
         const frame = document.createElement('div');
@@ -247,7 +247,7 @@ const PaletteCompletionUI = (() => {
       entry.timer = setTimeout(() => {
         row.remove();
         state.ghosts.delete(entry);
-        if (listStates.get(list) === state && !state.ghosts.size) clearListAccent(list, true);
+        if (!state.ghosts.size && !state.waiting.size) clearListAccent(list, true);
       }, 720);
     }
 
@@ -320,7 +320,8 @@ const PaletteCompletionUI = (() => {
       if (list && listStates.has(list)) clearListAccent(list, false);
     });
     still();
-    function clearListAccents() {
+    function clearListAccents(onlyList) {
+      if (onlyList) {clearListAccent(onlyList, false);return;}
       for (const list of [...listStates.keys()]) clearListAccent(list, false);
     }
     return {capture,play,sync,stop,syncLayout,clearListAccents};
