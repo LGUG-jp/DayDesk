@@ -30,7 +30,7 @@ async function addRoutine(p,name) {
   await p.getByLabel('ルーチン名',{exact:true}).fill(name);
   await p.getByLabel('周期',{exact:true}).selectOption('daily');
   await p.getByLabel('出現時刻',{exact:true}).fill('00:00');
-  await p.getByRole('button',{name:'追加',exact:true}).click(); await ready(p);
+  await p.getByRole('button',{name:'このルーチンを追加',exact:true}).click(); await ready(p);
 }
 test('保存待ちの画面サイズ変更後、古い位置に完了行を再描画しない',async t=>{
   const p=await fixture(t);

@@ -44,7 +44,7 @@ async function withPage(run) {
     }
     async function addRoutine(name, time = '00:00') {
       await p.locator('#new-routine').click(); await field('ルーチン名').fill(name);
-      await field('出現時刻').fill(time); await click('追加'); await stable();
+      await field('出現時刻').fill(time); await click('このルーチンを追加'); await stable();
     }
     await run({ p, modal, field, click, close, saved, stable, addTask, addRoutine });
     assert.deepEqual(errors, [], 'no uncaught browser errors');

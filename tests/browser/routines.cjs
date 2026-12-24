@@ -53,18 +53,49 @@ async function main() {
       assert.equal(await get('出現時刻').isVisible(), cycle === 'daily');
       if (cycle === 'daily' && when) await get('出現時刻').fill(when);
       if (cycle === 'weekly') {
-        await click('追加');
+        await click('このルーチンを追加');
         assert(await p.locator('dialog').isVisible());
         await get('火').check();
         await get('金').check();
       }
       if (['annual', 'semiannual', 'quarterly'].includes(cycle)) {
-        await get('起点月・指定月').selectOption('12');
+        const selects = p.locator('.routine-editor .routine-select-row:not([hidden]) select');
+        async function assertAligned() {
+          const rects = await selects.evaluateAll(els => els.map(el => {
+            const {left, right} = el.getBoundingClientRect();
+            return [left, right];
+          }));
+          assert.equal(rects.length, 4);
+          assert(rects.every(([l, r]) => Math.abs(l - rects[0][0]) <= 1 && Math.abs(r - rects[0][1]) <= 1),
+            'routine selects should align on both edges');
+        }
+        await assertAligned();
+        if (cycle === 'annual') {
+          const originalViewport = p.viewportSize();
+          try {
+            await p.setViewportSize({width: 320, height: 568});
+            await assertAligned();
+            const [available, needed] = await get('休日の場合').evaluate(el => {
+              const available = el.getBoundingClientRect().width;
+              // The native max-content width includes the longest option, padding and arrow.
+              const probe = el.cloneNode(true);
+              probe.style.cssText = 'position:absolute;visibility:hidden;width:max-content';
+              el.after(probe);
+              const needed = probe.getBoundingClientRect().width;
+              probe.remove();
+              return [available, needed];
+            });
+            assert(available + 1 >= needed, `holiday select must show the whole label: ${available} < ${needed}px`);
+          } finally {
+            await p.setViewportSize(originalViewport);
+          }
+        }
+        await get('指定月').selectOption('12');
       }
       if (['annual', 'semiannual', 'quarterly', 'monthly'].includes(cycle)) {
         await get('指定日').selectOption('22');
       }
-      await click('追加');
+      await click('このルーチンを追加');
       await stable();
       assert.equal(await p.locator('dialog').isVisible(), false);
     }
@@ -212,7 +243,7 @@ async function main() {
     });
     await p.locator('#new-routine').click();
     await get('ルーチン名').fill('未保存の架空ルーチン');
-    await click('追加');
+    await click('このルーチンを追加');
     await p.getByText('未保存・対処', { exact: true }).waitFor();
     assert((await names()).includes('未保存の架空ルーチン'));
     assert.equal((await backup()).items.length, before.items.length + 1);
@@ -235,9 +266,9 @@ async function main() {
     await p.locator('#new-routine').click();
     await get('ルーチン名').fill(item);
     await get('周期').selectOption('annual');
-    await get('起点月・指定月').selectOption('4');
+    await get('指定月').selectOption('4');
     await get('指定日').selectOption('1');
-    await click('追加');
+    await click('このルーチンを追加');
     await stable();
     if (await p.locator('#waiting').getAttribute('aria-expanded') !== 'true') {
       await p.locator('#waiting').click();
