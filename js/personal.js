@@ -27,6 +27,7 @@ const readCommittedGrowth = (() => {
   let corrupt = false,
     revision = 0,
     saved = 0,
+    savedBytes = 0,
     writing = null,
     failure = '',
     candidate = null,
@@ -115,7 +116,7 @@ const readCommittedGrowth = (() => {
       const replacesHistory = incomingReplacement || next.events.length < doc.events.length ||
         doc.events.some((event,i)=>event.id !== next.events[i]?.id);
       if(replacesHistory) { levelNotices.clear(); shownHints.clear(); viewedHints.clear(); retryShownHints=false; quoteView.reset(); }
-      doc=next; rev=record.revision;adoptBadges(doc);
+      doc=next; rev=record.revision;savedBytes=D.byteLength(record.json);adoptBadges(doc);
       if(seedEvidence(doc) || !doc.badgeAwards){quietThrough=revision+1;mark();}
       if(doc.settings.showGrowth === false) levelNotices.clear();
       else if(doc.settings.showGrowthHints === false) levelNotices.clearHints();
@@ -307,11 +308,12 @@ const readCommittedGrowth = (() => {
           const fresh=changed ? Object.keys(nextBadges.earned).filter(id=>!badgeState.earned[id]) : [];
           const announce=personal() && ready && !storageOp && n>quietThrough;
           snapshot.badgeAwards=nextBadges.earned;
-          const json = JSON.stringify(snapshot), prefs = growthPrefs(doc.settings);
-          if (D.byteLength(json) > D.maxBytes)
+          const json = JSON.stringify(snapshot), bytes = D.byteLength(json), prefs = growthPrefs(doc.settings);
+          if (bytes > D.maxBytes || (bytes > D.maxSaveBytes && bytes > savedBytes))
             throw Error('保存データの上限を超えました。不要な内容を減らしてから再試行してください。');
           const acknowledgedTips=doc.settings.introducedGrowthHints || [];
           rev = await S.write(db, rev, json);
+          savedBytes = bytes;
           if(noteChanged && snapshot.badgeFacts!==previousFacts) {
             if(doc.badgeFacts===previousFacts) doc.badgeFacts=snapshot.badgeFacts;
             else {
@@ -439,7 +441,7 @@ const readCommittedGrowth = (() => {
         if(ready && readable && !failure && !corrupt && PaletteBadges.fact(copy,'backup')){
           copy.settings={...doc.settings,usedGrowthHints:[...new Set([...(doc.settings.usedGrowthHints||[]),...viewedHints])]};
           copy.badgeAwards=PaletteBadges.project(copy).earned;
-          if(D.byteLength(JSON.stringify(copy))<=D.maxBytes){
+          if(D.byteLength(JSON.stringify(copy))<=D.maxSaveBytes){
             download(D.exportJSON(copy));
             doc.badgeFacts=copy.badgeFacts;mark();
             return;
@@ -525,12 +527,13 @@ const readCommittedGrowth = (() => {
         PaletteTasks.resume(target, now);
         PaletteRoutines.sync(target, now);
         seedEvidence(target,now);target.badgeAwards=PaletteBadges.project(target).earned;
-        // Allow headroom for automatic visit/sync/badgeAwards appended during restore
-        // after D.parse() has already validated the imported document against maxBytes.
-        const json = JSON.stringify(target);
-        if (D.byteLength(json) > D.maxBytes + D.maxRestoreHeadroom)
+        // Normal saves reserve maxRestoreHeadroom inside maxBytes, so any restored state
+        // that fits within maxBytes remains re-importable from its subsequent backup.
+        const json = JSON.stringify(target), bytes = D.byteLength(json);
+        if (bytes > D.maxBytes)
           throw Error('保存データの上限を超えています。');
         rev = await S.write(db, rev, json);
+        savedBytes = bytes;
         growth.accept(json, publishedTail = target.events.at(-1), true);
         publishedVisible = target.settings.showGrowth !== false;
         publishedGrowthPrefs = growthPrefs(target.settings);
@@ -905,7 +908,7 @@ const readCommittedGrowth = (() => {
       if (record) {
         rev = record.revision;
         try {
-          doc = D.parse(record.json, { maxBytes: Infinity, maxImportBytes: Infinity });adoptBadges(doc);
+          doc = D.parse(record.json, { maxBytes: Infinity, maxImportBytes: Infinity });savedBytes=D.byteLength(record.json);adoptBadges(doc);
           growth.accept(record.json, publishedTail = doc.events.at(-1), true);
           publishedVisible = doc.settings.showGrowth !== false;
           publishedGrowthPrefs = growthPrefs(doc.settings);

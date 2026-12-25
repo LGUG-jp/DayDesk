@@ -18,6 +18,7 @@ const PaletteData = (() => {
   const maxBytes = 20 * 1024 * 1024;
   const maxImportBytes = 50 * 1024 * 1024;
   const maxRestoreHeadroom = 64 * 1024;
+  const maxSaveBytes = maxBytes - maxRestoreHeadroom;
   const maxHeldDates = 2000;
   function exportJSON(d, limit = maxImportBytes) {
     const pretty = JSON.stringify(d, null, 2);
@@ -477,6 +478,6 @@ const PaletteData = (() => {
       throw Error('保存データの上限を超えています。');
     return d;
   }
-  return { empty, day, date, stamp, create, action, visit, parse, replay, completed, uid, rewardPose, quotes, quoteFor, quoteText, quoteLimit, quoteAdd, quoteDelete, occurrenceDay, byteLength, exportJSON, maxBytes, maxImportBytes, maxRestoreHeadroom, maxHeldDates };
+  return { empty, day, date, stamp, create, action, visit, parse, replay, completed, uid, rewardPose, quotes, quoteFor, quoteText, quoteLimit, quoteAdd, quoteDelete, occurrenceDay, byteLength, exportJSON, maxBytes, maxSaveBytes, maxImportBytes, maxRestoreHeadroom, maxHeldDates };
 })();
 if (typeof module !== 'undefined') module.exports = PaletteData;
