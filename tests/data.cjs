@@ -315,3 +315,22 @@ test('restore headroom inside maxBytes keeps restored backups re-importable acro
     /保存データの上限/,
   );
 });
+
+test('automatic daily writes can use reserved capacity without raising the hard limit (#80)', () => {
+  const before = D.maxSaveBytes + 200;
+  assert.equal(D.canSaveBytes?.(before + 200, before, true), true, 'passive growth after restore must be savable');
+  assert.equal(D.canSaveBytes(before + 200, before, false), false, 'ordinary edits cannot consume reserved capacity');
+  assert.equal(D.canSaveBytes(before, before, false), true);
+  assert.equal(D.canSaveBytes(before - 100, before, false), true);
+  assert.equal(D.canSaveBytes(D.maxSaveBytes, D.maxSaveBytes - 1, false), true);
+  assert.equal(D.canSaveBytes(D.maxSaveBytes + 1, D.maxSaveBytes - 1, false), false);
+  assert.equal(D.canSaveBytes(D.maxBytes, before, true), true);
+  assert.equal(D.canSaveBytes(D.maxBytes + 1, before, true), false);
+});
+
+test('backup capacity distinguishes ordinary, near-limit and recovery-only exports (#80)', () => {
+  assert.equal(D.backupCapacity?.(D.maxSaveBytes), 'normal');
+  assert.equal(D.backupCapacity(D.maxSaveBytes + 1), 'near');
+  assert.equal(D.backupCapacity(D.maxBytes), 'near');
+  assert.equal(D.backupCapacity(D.maxBytes + 1), 'recovery');
+});

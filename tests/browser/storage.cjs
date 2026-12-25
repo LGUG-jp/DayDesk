@@ -131,6 +131,127 @@ async function restore(p) {
   await closeDialog(p);
 }
 
+// Use the actual storage UI, with only the byte thresholds scaled down in
+// an isolated HTTP response. No production test controls or real user data.
+async function capacityRoundTrip(url, errors) {
+  const source = await fs.readFile(path.join(rootDir,'js/data.js'),'utf8');
+  const scaled = source.replace('const maxBytes = 20 * 1024 * 1024;', 'const maxBytes = 16 * 1024;')
+    .replace('const maxRestoreHeadroom = 64 * 1024;', 'const maxRestoreHeadroom = 4 * 1024;');
+  assert.notEqual(scaled, source);
+  const browser = await chromium.launch({
+    executablePath: exe, args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu'],
+  });
+  try {
+    async function isolated(day) {
+      const context = await browser.newContext({acceptDownloads:true});
+      const p = await context.newPage();
+      p.setDefaultTimeout(6000);
+      p.on('pageerror', e=>errors.push(String(e)));
+      await p.clock.setFixedTime(day+'T12:00:00');
+      await p.route('**/js/data.js', route=>route.fulfill({
+        status:200, contentType:'text/javascript; charset=utf-8', body:scaled,
+      }));
+      await p.goto(url);
+      await p.waitForFunction("!document.querySelector('main').inert");
+      if(await p.locator('#welcome-dialog').count()) await p.locator('#welcome-start').click();
+      await stable(p);
+      assert.equal(await p.evaluate(()=>PaletteData.maxSaveBytes),12*1024);
+      return p;
+    }
+    const a = await isolated('2026-12-21');
+    const fixture = await a.evaluate(()=>{
+      const D=PaletteData, prior=new Date('2026-12-20T12:00:00');
+      const d=D.empty();
+      D.visit(d,prior);
+      D.create(d,'task','架空のタスク',prior);
+      d.settings.theme='piyochiku';
+      d.note='架空のメモ';
+      d.note+='x'.repeat(D.maxSaveBytes-D.byteLength(JSON.stringify(d)));
+      return d;
+    });
+    await load(a,fixture);
+    await restore(a);
+    await stable(a);
+    const first = await a.evaluate(async()=>{
+      const db=await PaletteStore.open();
+      try {return (await PaletteStore.read(db)).json;} finally {db.close();}
+    });
+    assert.ok(Buffer.byteLength(first)>12*1024);
+    await a.clock.setFixedTime('2026-12-22T12:00:00');
+    await a.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await stable(a); // passive growth after a successful near-limit restore
+    await a.locator('#storage').click();
+    await a.getByText(/容量上限が近づいています/).waitFor();
+    const backup = await readBackup(a);
+    assert.equal(backup.note,fixture.note);
+    assert.equal(backup.settings.theme,'piyochiku');
+    assert.deepEqual(backup.items,fixture.items);
+    assert.equal(backup.events.filter(e=>e.op==='visit').length,3);
+    await closeDialog(a);
+    await a.reload();
+    await stable(a);
+
+    const b=await isolated('2026-12-23');
+    await load(b,backup);
+    await restore(b);
+    await stable(b);
+    await b.locator('#storage').click();
+    const migrated=await readBackup(b);
+    assert.equal(migrated.note,fixture.note);
+    assert.equal(migrated.events.filter(e=>e.op==='visit').length,4);
+    assert.deepEqual(migrated.items,fixture.items);
+    await closeDialog(b);
+
+    // A daily update queued while a shrinking user write is in flight is
+    // passive once that original revision commits; it can use the reserve.
+    await b.evaluate(()=>{
+      const write=PaletteStore.write;
+      PaletteStore.write=async (...args)=>{
+        PaletteStore.write=write;
+        await new Promise(resolve=>{window.releaseCapacityWrite=resolve;});
+        return write(...args);
+      };
+    });
+    const shorter=fixture.note.slice(0,-128);
+    await b.locator('textarea').fill(shorter);
+    await b.waitForFunction(()=>typeof window.releaseCapacityWrite==='function');
+    await b.clock.setFixedTime('2026-12-24T12:00:00');
+    await b.evaluate(()=>{document.dispatchEvent(new Event('visibilitychange'));window.releaseCapacityWrite();});
+    await stable(b);
+    await b.locator('#storage').click();
+    assert.equal((await readBackup(b)).events.filter(e=>e.op==='visit').length,5);
+    await closeDialog(b);
+
+    // A legitimately large existing backup may parse, but the next day's
+    // required normalization can exceed the hard limit. Keep the old document.
+    const atLimit=structuredClone(backup);
+    atLimit.note+='x'.repeat(16*1024-Buffer.byteLength(JSON.stringify(atLimit)));
+    await load(b,atLimit);
+    await b.getByText('全件を置き換える',{exact:true}).click();
+    await b.getByText('復元しませんでした。 保存データの上限を超えています。',{exact:true}).waitFor();
+    await closeDialog(b);
+    assert.equal(await b.locator('textarea').inputValue(),shorter);
+    await b.reload();
+    await stable(b);
+    assert.equal(await b.locator('textarea').inputValue(),shorter);
+
+    // Recovery-only export remains available after an oversized edit, but
+    // is not labelled as a normally re-loadable backup.
+    const large=fixture.note+'y'.repeat(5*1024);
+    await b.locator('textarea').fill(large);
+    await b.getByText('未保存・対処',{exact:true}).waitFor();
+    await b.locator('#storage').click();
+    await b.getByText(/このJSONは通常のロードの容量上限を超えます/).waitFor();
+    assert.equal(JSON.parse(await download(b,'退避専用JSONを保存（通常ロード不可）')).note,large);
+    await closeDialog(b);
+    await b.locator('textarea').fill('整理済みの架空メモ');
+    await b.locator('#storage').click();
+    await b.getByText('保存を再試行',{exact:true}).click();
+    await stable(b);
+    assert.equal((await readBackup(b)).note,'整理済みの架空メモ');
+  } finally {await browser.close();}
+}
+
 async function main() {
   let ctx;
   let server;
@@ -558,6 +679,7 @@ async function main() {
     await h2.locator('textarea').dispatchEvent('compositionend');
     await h2.getByText('未保存・対処', { exact: true }).waitFor();
     assert.equal(await h2.locator('textarea').inputValue(), '後');
+    await capacityRoundTrip(httpUrl,errors);
     assert.deepEqual(errors, []);
     console.log(
       'PASS file/API・プロセス再起動、HTTP/HTTPS復元、完了取消、別タブ競合、再読込・設定・履歴・メモ、全種登録/移行、未知版拒否',
