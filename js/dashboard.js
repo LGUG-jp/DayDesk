@@ -253,8 +253,8 @@ function reset() {
   sample(taskNames).forEach((name,i) => appendRow($('#tasks'),name,deadlines[i] && ['deadline '+deadlines[i][0],deadlines[i][1]],{status:i%4,weight:[3,0,2,1][i%4]}));
   sample(routineNames).forEach((name,i) => appendRow($('#routines'),name,['',['毎月21日','毎週月曜','毎週水曜'][i] || '毎日']));
   plans = sample(trips).map((name,i) => [name,dates[i] ?? i+110,tripIcons[i%tripIcons.length]]);
-  $('textarea').value = sample(['水曜の会議は第2会議室','帰りにコーヒー豆']).join('\n');
-  document.querySelectorAll('.list,textarea,#plans').forEach(node => node.scrollTop = 0);
+  $('.note textarea').value = sample(['水曜の会議は第2会議室','帰りにコーヒー豆']).join('\n');
+  document.querySelectorAll('.list,.note textarea,#plans').forEach(node => node.scrollTop = 0);
   counts();
   drawPlans();
 }

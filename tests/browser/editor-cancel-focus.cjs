@@ -181,3 +181,157 @@ test('#70 insertion guide stays visible at both list edges in forced colors', ()
     }
   }
 }));
+
+
+test('#82 item notes: Unicode boundary, error visible beside input, no-op, cancel and persisted text', () => withPage(async ({ p, modal, field, click, close, saved, stable, addTask, addRoutine }) => {
+  await addTask('架空タスクメモ');
+  await p.locator('#new-routine').click(); await field('ルーチン名').fill('架空ルーチンメモ');
+  await field('周期').selectOption('monthly');
+  await p.getByRole('radiogroup',{name:'指定日'}).getByRole('radio',{name:'22日',exact:true}).click();
+  await click('このルーチンを追加'); await stable();
+  await p.locator('#new-countdown').click(); await field('予定名').fill('架空予定メモ');
+  const note=()=>field('メモ（任意）');
+  await note().fill('登録メモ'); await click('予定を追加'); await stable();
+  const geometry=()=>p.locator('main .panel').evaluateAll(es=>es.map(e=>[e.offsetLeft,e.offsetTop,e.offsetWidth,e.offsetHeight]));
+  const fixed=await geometry();
+  const body='先頭  \n<script>alert(1)</script>\nhttps://example.invalid/\n'+ '🐣'.repeat(40);
+  const value5000='🐣'.repeat(5000);
+  const cases=[
+    ['#tasks .name','タスク名','削除…'],
+    ['#routines .name','ルーチン名','削除…'],
+    ['#plans .name','予定名','削除'],
+  ];
+  for(const [row,name,del] of cases){
+    const before=await saved(); await p.locator(row).first().click();
+    const start=await note().inputValue();
+    await note().fill('第一行'); await note().press('Enter'); await note().press('A');
+    assert.equal(await note().inputValue(),'第一行\nA');
+    assert.ok(await note().isVisible(),'textarea Enter does not submit');
+    await note().fill(body);
+    await click(del); await click('キャンセル');
+    assert.equal(await note().inputValue(),body);
+    assert.deepEqual(await saved(),before);
+    await close(); await p.locator(row).first().click(); assert.equal(await note().inputValue(),start);
+    await click('保存'); assert.deepEqual(await saved(),before,'unchanged memo does not write');
+    await p.locator(row).first().click(); await note().fill(value5000+'🐣');
+    await p.setViewportSize({width:375,height:650});
+    if(row.startsWith('#plans')){
+      await modal.locator('.plan-form summary').click();
+      await modal.locator('.icon-choice').last().scrollIntoViewIfNeeded();
+    }
+    await click('保存');
+    assert.equal(await note().inputValue(),value5000+'🐣');
+    assert.equal(await note().getAttribute('aria-invalid'),'true');
+    const error=modal.getByText('メモは5,000文字以内で入力してください。',{exact:true});
+    assert.ok(await error.isVisible());
+    assert.ok(await error.evaluate(el=>{
+      const rect=el.getBoundingClientRect(),d=el.closest('dialog').getBoundingClientRect();
+      return rect.top>=el.closest('dialog').querySelector('.line').getBoundingClientRect().bottom-1 && rect.bottom<=d.bottom+1;
+    }),'error must be visible without searching in a scrolled dialog');
+    assert.deepEqual(await saved(),before);
+    await note().fill(value5000); await click('保存'); await stable();
+    await p.locator(row).first().click(); assert.equal(await note().inputValue(),value5000);
+    await note().fill(body); await click('保存'); await stable();
+    await p.setViewportSize({width:1920,height:900}); assert.deepEqual(await geometry(),fixed);
+    assert.doesNotMatch(await p.locator(row).first().ariaSnapshot(),/example\.invalid|alert\(1\)/);
+    await p.reload(); await stable(); await p.locator(row).first().click();
+    assert.equal(await note().inputValue(),body);
+    await note().fill(''); await click('保存'); await stable();
+    const current=JSON.parse((await saved()).json);
+    assert.equal('note' in current.items.find(i=>i.name===awaitedName(name)),false);
+  }
+  function awaitedName(fieldName){
+    return {'タスク名':'架空タスクメモ','ルーチン名':'架空ルーチンメモ','予定名':'架空予定メモ'}[fieldName];
+  }
+}));
+
+
+test('#82 JSON round-trip, failed save retry, history and sample separation', () => withPage(async ({ p, modal, field, click, close, saved, stable, addTask, addRoutine }) => {
+  await addTask('架空タスク'); await addRoutine('架空手順');
+  await p.locator('#new-countdown').click(); await field('予定名').fill('架空予定');
+  await click('予定を追加'); await stable();
+  const inputs=[
+    ['#tasks .name','架空タスク用メモ\n  インデント'],
+    ['#routines .name','架空ルーチン用メモ\n行2'],
+    ['#plans .name','架空予定用メモ🐣'],
+  ];
+  const previous=JSON.parse((await saved()).json);
+  for(const [row,value] of inputs){
+    await p.locator(row).first().click();
+    const note=field('メモ（任意）');
+    await note.fill(value);
+    // Simulate the conversion-confirmation event sequence without claiming
+    // native Windows IME coverage.
+    await note.evaluate(el=>{
+      el.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true,data:'か'}));
+      el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',isComposing:true,bubbles:true}));
+      el.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'仮'}));
+    });
+    assert.ok(await note.isVisible()); assert.equal(await note.inputValue(),value);
+    await p.evaluate(()=>{
+      const write=PaletteStore.write;
+      PaletteStore.write=async (...args)=>{PaletteStore.write=write;throw Error('架空保存拒否');};
+    });
+    await click('保存');
+    await p.locator('#storage').filter({hasText:'未保存・対処'}).waitFor();
+    const rejected=await p.evaluate(async ()=>{
+      const db=await PaletteStore.open();try{return JSON.parse((await PaletteStore.read(db)).json);}finally{db.close();}
+    });
+    assert.ok(!rejected.items.some(i=>i.note===value),'failed write kept the old document');
+    await p.locator(row).first().click(); assert.equal(await note.inputValue(),value,'draft survives in memory');
+    await close(); await p.locator('#storage').click(); await click('保存を再試行');
+    await modal.getByText('端末内に保存済み',{exact:true}).waitFor(); await close(); await stable();
+  }
+  const committed=JSON.parse((await saved()).json);
+  assert.deepEqual(committed.events,previous.events,'memo-only edits do not add actions or XP');
+  assert.deepEqual(committed.badgeFacts,previous.badgeFacts,'memo-only edits do not add sticky memo or icon facts');
+  assert.deepEqual(committed.items.map(i=>i.note),inputs.map(([,value])=>value));
+
+  // 完了履歴 does not expose the note; cancellation reopens the same item.
+  await p.locator('#tasks .entry input[type=checkbox]').first().click(); await stable();
+  await p.locator('#history').click();
+  assert.doesNotMatch(await modal.ariaSnapshot(),/架空タスク用メモ/);
+  await click('取消'); await stable(); await close();
+  await p.locator('#tasks .name').first().click();
+  assert.equal(await field('メモ（任意）').inputValue(),inputs[0][1]); await close();
+
+  await p.locator('#guide').click(); await p.locator('#mode').selectOption('many'); await close();
+  assert.doesNotMatch(await p.locator('main').ariaSnapshot(),/架空タスク用メモ|架空ルーチン用メモ|架空予定用メモ/);
+  assert.equal(await p.locator('dialog textarea').filter({hasText:/架空.*用メモ/}).count(),0);
+  await p.locator('#mode-exit').click();
+  await p.locator('#plans .name').first().click();
+  assert.equal(await field('メモ（任意）').inputValue(),inputs[2][1]); await close();
+
+  await p.locator('#storage').click();
+  const [dl]=await Promise.all([p.waitForEvent('download'),click('セーブデータ(JSON)を保存')]);
+  const file=await require('node:fs/promises').readFile(await dl.path());
+  const backup=JSON.parse(file);
+  assert.deepEqual(backup.items.map(i=>i.note),inputs.map(([,value])=>value));
+  assert.ok(backup.events.every(e=>!Object.hasOwn(e,'note')));
+  const restore=async doc=>{
+    await field('ロードするデータ(JSON)を選択').setInputFiles({name:'synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(doc))});
+    await click('全件を置き換える'); await modal.getByText('復元しました。',{exact:true}).waitFor();
+  };
+  const legacy=structuredClone(backup);
+  legacy.items.forEach(i=>delete i.note);
+  await restore(legacy); await close(); await stable();
+  await p.locator('#tasks .name').first().click(); assert.equal(await field('メモ（任意）').inputValue(),'');await close();
+  await p.locator('#storage').click(); await restore(backup); await close(); await stable();
+  await p.reload(); await stable();
+  for(const [row,value] of inputs){
+    await p.locator(row).first().click();assert.equal(await field('メモ（任意）').inputValue(),value);await close();
+  }
+  // A valid restored item need not have an icon-selection fact. Editing
+  // only a note is not evidence of selecting that illustration today.
+  const imported=structuredClone(backup);
+  imported.items.find(i=>i.kind==='countdown').iconId='event-star';
+  imported.badgeFacts=(imported.badgeFacts||[]).filter(f=>f.kind!=='icons');
+  await p.locator('#storage').click();await restore(imported);await close();await stable();
+  await p.locator('#plans .name').first().click();
+  await field('メモ（任意）').fill('更新した架空予定メモ');await click('保存');await stable();
+  assert.deepEqual(JSON.parse((await saved()).json).badgeFacts.filter(f=>f.kind==='icons'),[],
+    'a memo-only save must not credit an unrelated icon selection');
+  await p.locator('#plans .name').first().click();
+  await modal.locator('.plan-form summary').click(); await click('音符');await click('保存');await stable();
+  assert.equal(JSON.parse((await saved()).json).badgeFacts.filter(f=>f.kind==='icons').length,1);
+}));

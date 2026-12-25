@@ -25,9 +25,9 @@ async function main(){
   }
   try{
     ctx=await start();let p=await open();
-    await p.locator('textarea').fill('合成・前回の確定値');await ready(p);
+    await p.locator('.note textarea').fill('合成・前回の確定値');await ready(p);
     await delayNextWrite(p);
-    await p.locator('textarea').fill('合成・保存中の値');
+    await p.locator('.note textarea').fill('合成・保存中の値');
     await p.locator('#guide').click(); // real user activation and blur/flush
     await p.waitForFunction(()=>typeof window.releaseWrite==='function');
     assert.equal(await p.locator('#storage').textContent(),'保存中…');
@@ -35,17 +35,17 @@ async function main(){
     const attempted=p.reload({timeout:4000}).catch(()=>null);
     const d=await request;assert.equal(d.type(),'beforeunload');await d.dismiss();
     await attempted;
-    assert.equal(await p.locator('textarea').inputValue(),'合成・保存中の値');
+    assert.equal(await p.locator('.note textarea').inputValue(),'合成・保存中の値');
     await p.evaluate(()=>window.releaseWrite());await ready(p);
     await ctx.close();ctx=await start();p=await open();
-    assert.equal(await p.locator('textarea').inputValue(),'合成・保存中の値');
+    assert.equal(await p.locator('.note textarea').inputValue(),'合成・保存中の値');
     await delayNextWrite(p);
-    await p.locator('textarea').fill('合成・確定前に終了');await p.locator('#guide').click();
+    await p.locator('.note textarea').fill('合成・確定前に終了');await p.locator('#guide').click();
     await p.waitForFunction(()=>typeof window.releaseWrite==='function');
     assert.equal(await p.locator('#storage').textContent(),'保存中…');
     await p.close({runBeforeUnload:false});await ctx.close();
     ctx=await start();p=await open();
-    assert.equal(await p.locator('textarea').inputValue(),'合成・保存中の値');
+    assert.equal(await p.locator('.note textarea').inputValue(),'合成・保存中の値');
     assert.equal(await p.locator('#storage').textContent(),'セーブ・ロード');
     // A confirmed restore has pending work even though the current document itself
     // has no dirty edits. Reload must ask before abandoning the replacement.
@@ -60,7 +60,7 @@ async function main(){
     const warning=await prompt;assert.equal(warning.type(),'beforeunload');await warning.dismiss();await reload;
     await p.evaluate(()=>window.releaseWrite());await p.getByText('復元しました。',{exact:true}).waitFor();
     await ctx.close();ctx=await start();p=await open();
-    assert.equal(await p.locator('textarea').inputValue(),'架空の復元結果');
+    assert.equal(await p.locator('.note textarea').inputValue(),'架空の復元結果');
     console.log('PASS restoring reload warning / native reload warning / cancel retains edited text / cold restart after commit / discard while write pending preserves previous complete version');
   }finally{await ctx?.close();await fs.rm(profile,{recursive:true,force:true});}
 }

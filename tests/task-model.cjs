@@ -86,3 +86,20 @@ test('tombstoned tasks reject further actions without mutating history',()=>{
   assert.deepEqual(D.parse(JSON.stringify(d)),d);
 });
 
+
+test('task note survives hide, return, complete, and undo, and is cleared on remove (#82)',()=>{
+  const d=D.empty(), t=D.create(d,'task','メモ付きタスク',time('2027-01-01'));
+  t.note='確認手順1\n確認手順2';
+  D.action(d,t.id,'hide',time('2027-01-01'));
+  assert.equal(t.note,'確認手順1\n確認手順2');
+  assert.equal(T.returnTask(d,t.id,time('2027-01-01')),true);
+  assert.equal(t.note,'確認手順1\n確認手順2');
+  D.action(d,t.id,'complete',time('2027-01-01'));
+  assert.equal(t.note,'確認手順1\n確認手順2');
+  assert.equal('note' in d.events.at(-1),false);
+  D.action(d,t.id,'undo',time('2027-01-01'));
+  assert.equal(t.note,'確認手順1\n確認手順2');
+  T.remove(d,t,time('2027-01-01'));
+  assert.equal('note' in t,false);
+  assert.deepEqual(D.parse(JSON.stringify(d)),d);
+});

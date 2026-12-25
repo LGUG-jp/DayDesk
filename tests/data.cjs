@@ -334,3 +334,38 @@ test('backup capacity distinguishes ordinary, near-limit and recovery-only expor
   assert.equal(D.backupCapacity(D.maxBytes), 'near');
   assert.equal(D.backupCapacity(D.maxBytes + 1), 'recovery');
 });
+
+test('optional item note validates 5,000 Unicode code points across task, routine, and countdown (#82)', () => {
+  assert.equal(D.itemNoteLimit, 5000);
+  const emoji5000 = '🐣'.repeat(5000);
+  const emoji5001 = '🐣'.repeat(5001);
+  assert.equal(emoji5000.length, 10000);
+  assert.equal(D.itemNoteLength(emoji5000), 5000);
+  assert.equal(D.validItemNote(emoji5000), true);
+  assert.equal(D.validItemNote(emoji5001), false);
+  assert.equal(D.validItemNote(123), false);
+  assert.equal(D.validItemNote(null), false);
+
+  const d = D.empty();
+  const task = D.create(d, 'task', '架空タスク');
+  const routine = D.create(d, 'routine', '架空ルーチン');
+  const plan = D.create(d, 'countdown', '架空の予定');
+  task.note = '1行目\n2行目\nhttps://example.invalid';
+  routine.note = emoji5000;
+  plan.note = '';
+  const parsed = D.parse(JSON.stringify(d));
+  assert.equal(parsed.items[0].note, task.note);
+  assert.equal(parsed.items[1].note, emoji5000);
+  assert.equal(parsed.items[2].note, '');
+
+  // History events never duplicate item notes.
+  D.action(d, task.id, 'complete');
+  assert.equal('note' in d.events.at(-1), false);
+
+  // Over-limit or non-string notes are rejected without silently truncating.
+  for (const bad of [emoji5001, 'a'.repeat(5001), null, 42, ['x']]) {
+    const broken = structuredClone(d);
+    broken.items[0].note = bad;
+    assert.throws(() => D.parse(JSON.stringify(broken)));
+  }
+});

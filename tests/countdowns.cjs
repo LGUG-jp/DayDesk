@@ -38,3 +38,27 @@ test('validate before mutation; unknown stable IDs round-trip, deletion retains 
   assert.equal(d.events.length,1);
   assert.throws(()=>C.save(d,t.id,spec('stale')));
 });
+
+test('countdown note validates 5,000 code points, omits empty note, and clears note on remove (#82)', () => {
+  const d = D.empty();
+  const emoji5000 = '🐣'.repeat(5000), emoji5001 = '🐣'.repeat(5001);
+  assert.throws(() => C.save(d, null, { ...spec('超過予定'), note: emoji5001 }), /5,000文字以内/);
+  assert.equal(d.items.length, 0);
+
+  const item = C.save(d, null, { ...spec('架空イベント'), note: emoji5000 });
+  assert.equal(item.note, emoji5000);
+  assert.deepEqual(D.parse(JSON.stringify(d)), d);
+
+  const json = JSON.stringify(d);
+  assert.throws(() => C.save(d, item.id, { ...spec('架空イベント'), note: emoji5001 }), /5,000文字以内/);
+  assert.equal(JSON.stringify(d), json);
+
+  C.save(d, item.id, { ...spec('架空イベント'), note: '' });
+  assert.equal('note' in item, false);
+
+  C.save(d, item.id, { ...spec('架空イベント'), note: '持ち物リスト' });
+  assert.equal(item.note, '持ち物リスト');
+  assert.equal(C.remove(d, item.id), true);
+  assert.equal('note' in item, false);
+  assert.deepEqual(D.parse(JSON.stringify(d)), d);
+});

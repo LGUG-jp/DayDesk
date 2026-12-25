@@ -213,7 +213,7 @@ async function capacityRoundTrip(url, errors) {
       };
     });
     const shorter=fixture.note.slice(0,-128);
-    await b.locator('textarea').fill(shorter);
+    await b.locator('.note textarea').fill(shorter);
     await b.waitForFunction(()=>typeof window.releaseCapacityWrite==='function');
     await b.clock.setFixedTime('2026-12-24T12:00:00');
     await b.evaluate(()=>{document.dispatchEvent(new Event('visibilitychange'));window.releaseCapacityWrite();});
@@ -230,21 +230,21 @@ async function capacityRoundTrip(url, errors) {
     await b.getByText('全件を置き換える',{exact:true}).click();
     await b.getByText('復元しませんでした。 保存データの上限を超えています。',{exact:true}).waitFor();
     await closeDialog(b);
-    assert.equal(await b.locator('textarea').inputValue(),shorter);
+    assert.equal(await b.locator('.note textarea').inputValue(),shorter);
     await b.reload();
     await stable(b);
-    assert.equal(await b.locator('textarea').inputValue(),shorter);
+    assert.equal(await b.locator('.note textarea').inputValue(),shorter);
 
     // Recovery-only export remains available after an oversized edit, but
     // is not labelled as a normally re-loadable backup.
     const large=fixture.note+'y'.repeat(5*1024);
-    await b.locator('textarea').fill(large);
+    await b.locator('.note textarea').fill(large);
     await b.getByText('未保存・対処',{exact:true}).waitFor();
     await b.locator('#storage').click();
     await b.getByText(/このJSONは通常のロードの容量上限を超えます/).waitFor();
     assert.equal(JSON.parse(await download(b,'退避専用JSONを保存（通常ロード不可）')).note,large);
     await closeDialog(b);
-    await b.locator('textarea').fill('整理済みの架空メモ');
+    await b.locator('.note textarea').fill('整理済みの架空メモ');
     await b.locator('#storage').click();
     await b.getByText('保存を再試行',{exact:true}).click();
     await stable(b);
@@ -291,7 +291,7 @@ async function main() {
     await stable(p);
     await p.locator('#add input').fill('架空の行');
     await p.locator('#add input').press('Enter');
-    await p.locator('textarea').fill('二行\nメモ');
+    await p.locator('.note textarea').fill('二行\nメモ');
     await stable(p);
     await p.locator('#tasks input').click();
     await stable(p);
@@ -314,7 +314,7 @@ async function main() {
     p = await page(root);
     await stable(p);
     assert.equal(await p.locator('output').innerText(), '1');
-    assert.equal(await p.locator('textarea').inputValue(), '二行\nメモ');
+    assert.equal(await p.locator('.note textarea').inputValue(), '二行\nメモ');
     await p.locator('#history').click();
     await p.getByRole('button', { name: '取消' }).click();
     await closeDialog(p);
@@ -329,7 +329,7 @@ async function main() {
       await fs.copyFile(path.join(rootDir, 'index.html'), path.join(moved, 'index.html'));
       const copy = await page(pathToFileURL(path.join(moved, 'index.html')).href);
       await stable(copy);
-      assert.equal(await copy.locator('textarea').inputValue(), '');
+      assert.equal(await copy.locator('.note textarea').inputValue(), '');
       await copy.close();
     } finally {
       await fs.rm(moved, { recursive: true, force: true });
@@ -337,7 +337,7 @@ async function main() {
 
     const h = await page(httpUrl);
     await stable(h);
-    assert.equal(await h.locator('textarea').inputValue(), '');
+    assert.equal(await h.locator('.note textarea').inputValue(), '');
 
     data.items.push({
       id: 'event1',
@@ -365,7 +365,7 @@ async function main() {
       '復元しませんでした。JSONの形式・版・参照を確認してください。', { exact: true },
     ).waitFor();
     await closeDialog(h);
-    assert.equal(await h.locator('textarea').inputValue(), '二行\nメモ');
+    assert.equal(await h.locator('.note textarea').inputValue(), '二行\nメモ');
 
     // HTTP -> file: round trip including order, history timestamps, memo, icon and theme.
     await h.locator('#storage').click();
@@ -388,7 +388,7 @@ async function main() {
     await p.evaluate(
       "window.originalWrite=PaletteStore.write; PaletteStore.write=async()=>{await new Promise(resolve=>window.failWrite=resolve);throw new DOMException('full','QuotaExceededError')}; void 0",
     );
-    await p.locator('textarea').fill('容量エラー後の入力');
+    await p.locator('.note textarea').fill('容量エラー後の入力');
     // A pending background write can fail *after* management opens.
     await p.locator('#storage').click();
     await p.waitForFunction(()=>typeof window.failWrite==='function');
@@ -425,7 +425,7 @@ async function main() {
     await closeDialog(p);
     await p.reload();
     await stable(p);
-    assert.equal(await p.locator('textarea').inputValue(), '容量エラー後の入力');
+    assert.equal(await p.locator('.note textarea').inputValue(), '容量エラー後の入力');
 
     // A failed save spanning midnight has already refreshed the old view
     // (with yesterday's task still hidden). A successful retry must refresh
@@ -473,7 +473,7 @@ async function main() {
       dispatchEvent(event);
       return event.defaultPrevented;
     }), false);
-    await denied.locator('textarea').fill('拒否後のメモ');
+    await denied.locator('.note textarea').fill('拒否後のメモ');
     await denied.locator('#storage').click();
     assert.equal((await readBackup(denied)).note, '拒否後のメモ');
     await denied.close();
@@ -539,7 +539,7 @@ async function main() {
     await restore(sec);
     await sec.reload();
     await stable(sec);
-    assert.equal(await sec.locator('textarea').inputValue(), exported.note);
+    assert.equal(await sec.locator('.note textarea').inputValue(), exported.note);
     await sec.close();
     await stop(secure);
 
@@ -574,10 +574,10 @@ async function main() {
     await h.getByText('全件を置き換える', { exact: true }).click();
     await h.getByText('復元しませんでした。 full', { exact: true }).waitFor();
     await closeDialog(h);
-    assert.equal(await h.locator('textarea').inputValue(), exported.note);
+    assert.equal(await h.locator('.note textarea').inputValue(), exported.note);
     await h.reload();
     await stable(h);
-    assert.equal(await h.locator('textarea').inputValue(), exported.note);
+    assert.equal(await h.locator('.note textarea').inputValue(), exported.note);
 
     // A stale asynchronously read file must not replace the latest selection.
     await h.locator('#storage').click();
@@ -625,10 +625,10 @@ async function main() {
     await h.getByText('復元しました。',{exact:true}).waitFor();
     await closeDialog(h);
     await stable(h);
-    assert.equal(await h.locator('textarea').inputValue(),'新しい候補');
+    assert.equal(await h.locator('.note textarea').inputValue(),'新しい候補');
     await h.reload();
     await stable(h);
-    assert.equal(await h.locator('textarea').inputValue(),'新しい候補');
+    assert.equal(await h.locator('.note textarea').inputValue(),'新しい候補');
     // Restore with a versionchange-closed connection and yesterday's hidden
     // task. Observe the actual write calls: auto-return must be part of the
     // replacement transaction, not a second write after success is reported.
@@ -672,13 +672,13 @@ async function main() {
     await stable(h2);
     // Keep h2's original snapshot dirty during h's write. If the second tab
     // is idle it may legitimately adopt peer changes and no conflict exists.
-    await h2.locator('textarea').dispatchEvent('compositionstart');
-    await h2.locator('textarea').fill('後');
-    await h.locator('textarea').fill('先');
+    await h2.locator('.note textarea').dispatchEvent('compositionstart');
+    await h2.locator('.note textarea').fill('後');
+    await h.locator('.note textarea').fill('先');
     await stable(h);
-    await h2.locator('textarea').dispatchEvent('compositionend');
+    await h2.locator('.note textarea').dispatchEvent('compositionend');
     await h2.getByText('未保存・対処', { exact: true }).waitFor();
-    assert.equal(await h2.locator('textarea').inputValue(), '後');
+    assert.equal(await h2.locator('.note textarea').inputValue(), '後');
     await capacityRoundTrip(httpUrl,errors);
     assert.deepEqual(errors, []);
     console.log(

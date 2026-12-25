@@ -99,6 +99,10 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
     const name = field('ルーチン名', document.createElement('input'));
     name.value = old?.name || '';
     name.required = true;
+    const note = field('メモ（任意）', document.createElement('textarea'));
+    note.rows = 3;
+    note.className = 'item-note';
+    note.value = (old?.note || '').replace(/\r\n?/g, '\n');
     const freq = select('周期', Object.entries(labels).reverse(), initial.frequency);
     const time = field('出現時刻', document.createElement('input'));
     time.type = 'time';
@@ -224,6 +228,7 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
       dom.hidden = ['daily', 'weekly'].includes(v.frequency);
       targets.hidden = v.holidayMode === 'none';
       err.textContent = '';
+      note.removeAttribute('aria-invalid');
       if (!C.valid(v)) {
         preview.textContent = '曜日・時刻または休日の調整対象を選んでください。';
         return;
@@ -270,12 +275,19 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
         err.textContent = '名前と周期の設定を確認してください。';
         return;
       }
+      if (!PaletteData.validItemNote(note.value)) {
+        err.textContent = 'メモは5,000文字以内で入力してください。';
+        note.setAttribute('aria-invalid', 'true');
+        note.focus();
+        return;
+      }
+      const spec = { ...opts(), note: note.value };
       let targetId = id;
       if (old) {
         const t = live(id);
         let changed;
         try {
-          changed = t && R.editDocument(getDoc(), t, name.value, opts());
+          changed = t && R.editDocument(getDoc(), t, name.value, spec);
         } catch (error) {
           err.textContent = error.message;
           return;
@@ -286,7 +298,7 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
           return;
         }
       } else {
-        targetId = R.add(getDoc(), name.value, opts()).id;
+        targetId = R.add(getDoc(), name.value, spec).id;
       }
       dialog.close();
       commit();
@@ -313,10 +325,7 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
           if (!current) { dialog.close(); return; }
           confirmEditorDelete('ルーチンを削除しますか？', current.name, () => live(id), () => {
             const t = live(id);
-            if (t) {
-              t.deletedAt = t.updated = now().toISOString();
-              commit();
-            }
+            if (t && R.remove(getDoc(), t, now())) commit();
             dialog.close();
             $('#new-routine').focus();
           }, () => {
