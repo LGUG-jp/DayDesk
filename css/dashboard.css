@@ -153,6 +153,7 @@ dialog::backdrop { background:#26361c66 }
 #contents .task-choice-field legend { padding:0; font-size:var(--body); line-height:1.4 }
 #contents .task-editor { display:grid; gap:10px; white-space:normal; line-height:1.4 }
 #contents .task-editor input { margin:0 }
+#contents .item-note { display:block; width:100%; min-width:0; box-sizing:border-box; margin:3px 0 0; padding:6px 8px; font:inherit; line-height:1.45; min-height:4.5em; max-height:14em; overflow:auto; resize:vertical; overflow-wrap:anywhere }
 #contents .task-error { margin:0; color:var(--urgent); font-size:var(--small); font-weight:bold }
 #contents .task-error:empty { display:none }
 #contents .task-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px }

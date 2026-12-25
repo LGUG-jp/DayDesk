@@ -39,6 +39,7 @@ const PaletteTasks = (() => {
   function remove(d,t,now=new Date()) {
     D.action(d,t.id,'hide',now);
     t.deletedAt=now.toISOString();
+    delete t.note;
   }
   function returnTask(d,id,now=new Date()) {
     const t=d.items.find(t=>t.id===id && t.kind==='task' && !t.deletedAt);

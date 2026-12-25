@@ -118,8 +118,10 @@ const PaletteRoutines = (() => {
   }
   function add(d, name, opts, now = new Date(), cal = defaultCal) {
     if (!C.valid(opts) || !name.trim()) throw Error('名前と周期を確認してください。');
+    if (opts?.note !== undefined && !D.validItemNote(opts.note)) throw Error('メモは5,000文字以内で入力してください。');
     const t = D.create(d, 'routine', name.trim(), now);
     config(t, opts);
+    if (opts?.note) t.note = opts.note;
     // No retrospective allocation before registration; today's slot is due even if its time passed.
     return initialize(t, now, cal);
   }
@@ -233,12 +235,18 @@ const PaletteRoutines = (() => {
   function edit(t, name, opts, now = new Date(), limit = maxHeldDates) {
     const trimmed = name.trim();
     if (!trimmed || !C.valid(opts) || t.deletedAt) return false;
+    const hasNote = opts && Object.prototype.hasOwnProperty.call(opts, 'note');
+    if (hasNote && opts.note !== undefined && !D.validItemNote(opts.note))
+      throw Error('メモは5,000文字以内で入力してください。');
     const prevOpts = normalizeOpts(t),
       nextOpts = normalizeOpts(opts);
     const changed = Object.keys(C.defaults()).some(
       (k) => JSON.stringify(prevOpts[k]) !== JSON.stringify(nextOpts[k]),
     );
-    if (trimmed === t.name && !changed) return false;
+    const prevNote = (t.note || '').replace(/\r\n?/g, '\n');
+    const nextNote = hasNote ? (opts.note || '') : prevNote;
+    const noteChanged = hasNote && nextNote !== prevNote;
+    if (trimmed === t.name && !changed && !noteChanged) return false;
     if (changed) {
       if (
         ['frequency', 'month', 'monthDay', 'weekdays'].some(
@@ -252,7 +260,17 @@ const PaletteRoutines = (() => {
       delete t.armed;
     }
     t.name = trimmed;
+    if (noteChanged) {
+      if (nextNote) t.note = nextNote;
+      else delete t.note;
+    }
     t.updated = now.toISOString();
+    return true;
+  }
+  function remove(d, t, now = new Date()) {
+    if (!d.items.includes(t) || t.kind !== 'routine' || t.deletedAt) return false;
+    t.deletedAt = t.updated = now.toISOString();
+    delete t.note;
     return true;
   }
   // A real edit after automatic release must retain that transition even when
@@ -339,6 +357,6 @@ const PaletteRoutines = (() => {
     }
     return changed;
   }
-  return { initialize, add, edit, editDocument, describe, list, move, take, revive, undo, sync };
+  return { initialize, add, edit, editDocument, remove, describe, list, move, take, revive, undo, sync };
 })();
 if (typeof module !== 'undefined') module.exports = PaletteRoutines;

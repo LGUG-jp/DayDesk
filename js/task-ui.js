@@ -59,10 +59,12 @@ function taskControls({getDoc, commit, button, confirmEditorDelete}) {
       const label=element('label',caption), input=document.createElement('input');
       input.type=type; input.value=value; label.append(input); form.append(label); return input;
     };
-    const id=t.id, oldName=t.name.trim(), oldDue=t.due, oldProgress=t.progress, oldWeight=t.weight;
+    const id=t.id, oldName=t.name.trim(), oldDue=t.due, oldNote=(t.note||'').replace(/\r\n?/g,'\n'), oldProgress=t.progress, oldWeight=t.weight;
     let selectedProgress=oldProgress, selectedWeight=oldWeight;
     const name=field('タスク名','text',t.name), due=field('締め切り（任意）','date',oldDue||'');
     name.required=true; due.min=PaletteTasks.DUE_MIN; due.max=PaletteTasks.DUE_MAX;
+    const noteLabel=element('label','メモ（任意）'), note=document.createElement('textarea');
+    note.rows=3; note.className='item-note'; note.value=oldNote; noteLabel.append(note); form.append(noteLabel);
     const choiceField=(caption,key,current,onChange)=>{
       const fs=element('fieldset','','task-choice-field');
       fs.append(element('legend',caption));
@@ -77,11 +79,11 @@ function taskControls({getDoc, commit, button, confirmEditorDelete}) {
     choiceField('タスクの重さ','weight',selectedWeight,v=>{selectedWeight=v;});
     const err=element('p','','task-error'); err.setAttribute('role','alert');
     const setError=(input,text)=>{
-      name.removeAttribute('aria-invalid'); due.removeAttribute('aria-invalid');
+      name.removeAttribute('aria-invalid'); due.removeAttribute('aria-invalid'); note.removeAttribute('aria-invalid');
       err.textContent=text;
       if(input){input.setAttribute('aria-invalid','true');input.focus();}
     };
-    name.oninput=due.oninput=()=>{if(err.textContent)setError(null,'');};
+    name.oninput=due.oninput=note.oninput=()=>{if(err.textContent)setError(null,'');};
     let composing=false, imeEnter=false, imeTimer;
     const guardEnter=()=>{imeEnter=true;clearTimeout(imeTimer);imeTimer=setTimeout(()=>{imeEnter=false;},0);};
     name.addEventListener('compositionstart',()=>{composing=true;});
@@ -95,21 +97,28 @@ function taskControls({getDoc, commit, button, confirmEditorDelete}) {
       // Implicit Enter submissions can also identify the Save button as submitter.
       if(composing || imeEnter) return;
       setError(null,'');
-      const newName=name.value.trim(), newDue=due.value||null;
+      const newName=name.value.trim(), newDue=due.value||null, newNote=note.value;
       if(!newName){setError(name,'タスク名を入力してください。');return;}
       if(due.validity?.badInput || !PaletteTasks.validDue(newDue)){
         setError(due,`締め切りは ${PaletteTasks.DUE_MIN}〜${PaletteTasks.DUE_MAX} の有効な日付で入力してください。`);
         return;
       }
+      if(!PaletteData.validItemNote(newNote)){
+        setError(note,'メモは5,000文字以内で入力してください。');
+        return;
+      }
       const live=activeTask(id)?.t;
+      const liveNote=(live?.note||'').replace(/\r\n?/g,'\n');
       const changeName=live && newName!==oldName && newName!==live.name;
       const changeDue=live && newDue!==oldDue && newDue!==live.due;
+      const changeNote=live && newNote!==oldNote && newNote!==liveNote;
       const changeProgress=live && selectedProgress!==oldProgress && selectedProgress!==live.progress;
       const changeWeight=live && selectedWeight!==oldWeight && selectedWeight!==live.weight;
-      if(!changeName && !changeDue && !changeProgress && !changeWeight){dialog.close();focusRow(id);return;}
+      if(!changeName && !changeDue && !changeNote && !changeProgress && !changeWeight){dialog.close();focusRow(id);return;}
       // A replaced document can contain different values in fields we did not edit.
       if(changeName) live.name=newName;
       if(changeDue) live.due=newDue;
+      if(changeNote){if(newNote) live.note=newNote; else delete live.note;}
       if(changeProgress){
         if(selectedProgress===2) PaletteBadges.fact(getDoc(),'hold');
         live.progress=selectedProgress;

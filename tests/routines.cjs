@@ -427,3 +427,50 @@ test('editing a routine with a far-future through keeps exact schedules and reje
  assert.deepEqual(tf,beforeFar);
  assert.deepEqual(D.parse(JSON.stringify(df)),df);
 });
+
+test('routine note-only edit keeps schedule, waiting state, XP, and badges unchanged, and remove clears note (#82)',()=>{
+ const G=require('../js/growth-model.js'), B=require('../js/badge-model.js');
+ const d=D.empty(), at=date('2026-12-22T10:00');
+ const emoji5000='🐣'.repeat(5000), emoji5001='🐣'.repeat(5001);
+ assert.throws(()=>R.add(d,'超過',{...C.defaults(),note:emoji5001},at),/5,000文字以内/);
+ assert.equal(d.items.length,0);
+
+ const t=R.add(d,'定例確認',{...C.defaults(),note:'手順A\n手順B'},at);
+ assert.equal(t.note,'手順A\n手順B');
+ // Complete -> moves to waiting; note persists across complete, undo, skip, revive.
+ assert.ok(R.take(d,t,'complete',at));
+ assert.equal(t.note,'手順A\n手順B');
+ const beforeState=R.describe(t,at);
+ const beforeEvents=d.events.length;
+ const beforeXp=G.project(d).totalXp;
+ const beforeBadges=B.project(d);
+
+ // Note-only edit while waiting must not change next occurrence, waiting state, XP, or badges.
+ assert.equal(R.editDocument(d,t,'定例確認',{...C.defaults(),note:emoji5000},at),true);
+ assert.equal(t.note,emoji5000);
+ assert.deepEqual(R.describe(t,at),beforeState);
+ assert.equal(d.events.length,beforeEvents);
+ assert.equal(G.project(d).totalXp,beforeXp);
+ assert.deepEqual(B.project(d),beforeBadges);
+
+ // No-op note edit returns false.
+ assert.equal(R.editDocument(d,t,'定例確認',{...C.defaults(),note:emoji5000},at),false);
+
+ // Over-limit note edit rejects without mutating.
+ const snap=structuredClone(t);
+ assert.throws(()=>R.editDocument(d,t,'定例確認',{...C.defaults(),note:emoji5001},at),/5,000文字以内/);
+ assert.deepEqual(t,snap);
+
+ // Undo and skip preserve note; clearing note removes the property; remove clears note body.
+ assert.ok(R.undo(d,t,at));
+ assert.equal(t.note,emoji5000);
+ assert.ok(R.take(d,t,'skip',at));
+ assert.equal(t.note,emoji5000);
+ assert.equal(R.editDocument(d,t,'定例確認',{...C.defaults(),note:''},at),true);
+ assert.equal('note' in t,false);
+ assert.equal(R.editDocument(d,t,'定例確認',{...C.defaults(),note:'削除前メモ'},at),true);
+ assert.equal(R.remove(d,t,at),true);
+ assert.equal('note' in t,false);
+ assert.ok(t.deletedAt);
+ assert.deepEqual(D.parse(JSON.stringify(d)),d);
+});

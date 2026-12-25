@@ -16,6 +16,7 @@ function countdownControls({getDoc,commit,button}) {
   }
   dialog.addEventListener('close',()=>{if(!dialog.open) clearDialog();});
   function view(title,kind) {
+    dialog.querySelectorAll('.line .dialog-action').forEach(node=>node.remove());
     show(title,[]);
     const panel=element('div','','countdown-view');
     panel.dataset.countdownView=kind;
@@ -61,7 +62,9 @@ function countdownControls({getDoc,commit,button}) {
       box.append(element('p','予定は非表示です。','plan-empty'));
       all.textContent='すべて表示';
       if(owns()) {
-        if(dialog.open) refreshList(); else clearDialog();
+        const mode=body().firstElementChild?.dataset.countdownView;
+        if(dialog.open && mode==='list') refreshList();
+        else { clearDialog(); if(dialog.open) dialog.close(); }
       }
       return;
     }
@@ -76,7 +79,7 @@ function countdownControls({getDoc,commit,button}) {
     const initial=id===null?null:C.live(getDoc(),id);
     if(id!==null&&!initial) return;
     const panel=view(id?'予定の編集':'予定を追加','edit');
-    const form=element('form','','plan-form'); form.id='plan-form'; panel.append(form);
+    const form=element('form','','plan-form'); form.id='plan-form'; form.noValidate=true; panel.append(form);
     const field=(label,type,value)=>{
       const wrap=element('label',label), input=document.createElement('input');
       input.type=type; input.value=value; input.required=true;
@@ -84,6 +87,9 @@ function countdownControls({getDoc,commit,button}) {
     };
     const name=field('予定名','text',initial?.name || ''), date=field('日付','date',initial?.date || today());
     date.min='0001-01-01'; date.max='9999-12-31';
+    const noteWrap=element('label','メモ（任意）'), note=document.createElement('textarea');
+    note.rows=3; note.className='item-note'; note.value=(initial?.note || '').replace(/\r\n?/g,'\n');
+    noteWrap.append(note); form.append(noteWrap);
     let iconId=initial?.iconId ?? null;
     const chooser=document.createElement('details'), summary=document.createElement('summary');
     const selection=()=>summary.replaceChildren(iconImage(art(iconId),'plan-small-icon'),
@@ -149,7 +155,7 @@ function countdownControls({getDoc,commit,button}) {
     }
     let ime=false, accepting=false, imeTimer;
     const guardEnter=()=>{accepting=true;clearTimeout(imeTimer);imeTimer=setTimeout(()=>{accepting=false;},0);};
-    name.oninput=date.oninput=()=>{err.textContent='';};
+    name.oninput=date.oninput=note.oninput=()=>{err.textContent='';note.removeAttribute('aria-invalid');};
     name.addEventListener('compositionstart',()=>{ime=true;});
     name.addEventListener('compositionend',()=>{ime=false;guardEnter();});
     name.addEventListener('keydown',e=>{
@@ -158,11 +164,21 @@ function countdownControls({getDoc,commit,button}) {
     form.onsubmit=e=>{
       e.preventDefault();
       if(ime || accepting || !current()) return;
-      const spec={name:name.value.trim(),date:date.value,iconId};
-      if(id && Object.entries(spec).every(([k,v])=>C.live(getDoc(),id)[k]===v)) { finish(false); return; }
+      const spec={name:name.value.trim(),date:date.value,iconId,note:note.value};
+      const existing=id?C.live(getDoc(),id):null;
+      if(existing && existing.name===spec.name && existing.date===spec.date &&
+          existing.iconId===spec.iconId && (existing.note||'').replace(/\r\n?/g,'\n')===spec.note) {
+        finish(false); return;
+      }
       let saved;
       try { saved=C.save(getDoc(),id,spec); }
-      catch(error) { err.textContent=error.message; (!spec.name?name:date).focus(); return; }
+      catch(error) {
+        err.textContent=error.message;
+        if(!spec.name) name.focus();
+        else if(!PaletteData.validItemNote(spec.note)) { note.setAttribute('aria-invalid','true'); note.focus(); }
+        else date.focus();
+        return;
+      }
       if(saved.iconId) PaletteBadges.fact(getDoc(),'icons',new Date(),saved.iconId);
       finish(true,saved.id);
     };
