@@ -18,6 +18,16 @@ const PaletteData = (() => {
   const maxBytes = 20 * 1024 * 1024;
   const maxImportBytes = 50 * 1024 * 1024;
   const maxRestoreHeadroom = 64 * 1024;
+  const maxSaveBytes = maxBytes - maxRestoreHeadroom;
+  // Passive updates (visits, automatic returns, derived metadata) may use
+  // reserved space. User edits above the normal limit must not grow the
+  // last successfully saved document. Neither path may exceed maxBytes.
+  function canSaveBytes(bytes, previousBytes, passive = false) {
+    return bytes <= maxBytes && (passive || bytes <= Math.max(maxSaveBytes, previousBytes));
+  }
+  function backupCapacity(bytes) {
+    return bytes > maxBytes ? 'recovery' : bytes > maxSaveBytes ? 'near' : 'normal';
+  }
   const maxHeldDates = 2000;
   function exportJSON(d, limit = maxImportBytes) {
     const pretty = JSON.stringify(d, null, 2);
@@ -477,6 +487,6 @@ const PaletteData = (() => {
       throw Error('保存データの上限を超えています。');
     return d;
   }
-  return { empty, day, date, stamp, create, action, visit, parse, replay, completed, uid, rewardPose, quotes, quoteFor, quoteText, quoteLimit, quoteAdd, quoteDelete, occurrenceDay, byteLength, exportJSON, maxBytes, maxImportBytes, maxRestoreHeadroom, maxHeldDates };
+  return { empty, day, date, stamp, create, action, visit, parse, replay, completed, uid, rewardPose, quotes, quoteFor, quoteText, quoteLimit, quoteAdd, quoteDelete, occurrenceDay, byteLength, exportJSON, canSaveBytes, backupCapacity, maxBytes, maxSaveBytes, maxImportBytes, maxRestoreHeadroom, maxHeldDates };
 })();
 if (typeof module !== 'undefined') module.exports = PaletteData;

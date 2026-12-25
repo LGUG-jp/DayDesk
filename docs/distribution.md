@@ -41,7 +41,7 @@ $Manifest | Select-Object source, fileCount, uncompressedBytes, zipBytes, sha256
 $Manifest.files | Format-Table path, bytes, sha256
 ```
 
-- `npm ci --ignore-scripts` は生成用のロック済み開発依存を導入します。ZIP生成用には既存の圧縮実装を活用するため fflate 0.8.2 を固定しています。開発・検証用依存は配布物には含まれません。本コマンドのためにブラウザーを新規ダウンロードする必要はありません。
+- `npm ci --ignore-scripts` は生成用のロック済み開発依存を導入します。ZIP生成用には既存の圧縮実装を活用するため fflate 0.8.4 を固定しています。開発・検証用依存は配布物には含まれません。本コマンドのためにブラウザーを新規ダウンロードする必要はありません。
 - `npm run test:package` は許可リスト、欠損・参照不整合、不要ファイルの混入、繰り返し生成などの機械的テストです。生成・テストが失敗した場合はそこで停止してください。以前のZIPが残っていても今回の成果物として転送・配置しません。強制終了などで `dist/.package.lock` が残った場合は、他の生成プロセスが動いていないことを確認できたときに限り、そのロックファイルだけを削除してから同じZIPを改めて生成し、最新のmanifestと一致させます。残った一時領域や出力は配布しません。
 - `npm run package` で `dist/TaskPalette.zip`（配布する本体）と `dist/TaskPalette.manifest.json`（生成元コミット、収録ファイル、サイズ、SHA-256などの確認資料）が生成されます。`dist/` はGit管理外です。manifestとZIPのSHA-256は保守者の配置記録に保管し、転送前後のZIPハッシュが一致することを確認してください。manifestはIISで公開する必要はありません。
 

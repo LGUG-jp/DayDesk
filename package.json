@@ -19,7 +19,7 @@
     "test:browser:badges": "node tests/browser/badges.cjs"
   },
   "devDependencies": {
-    "fflate": "0.8.2",
+    "fflate": "0.8.4",
     "playwright": "1.57.0"
   }
 }

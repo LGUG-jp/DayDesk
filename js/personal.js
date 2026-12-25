@@ -27,6 +27,8 @@ const readCommittedGrowth = (() => {
   let corrupt = false,
     revision = 0,
     saved = 0,
+    savedBytes = 0,
+    lastUserRevision = 0,
     writing = null,
     failure = '',
     candidate = null,
@@ -115,8 +117,8 @@ const readCommittedGrowth = (() => {
       const replacesHistory = incomingReplacement || next.events.length < doc.events.length ||
         doc.events.some((event,i)=>event.id !== next.events[i]?.id);
       if(replacesHistory) { levelNotices.clear(); shownHints.clear(); viewedHints.clear(); retryShownHints=false; quoteView.reset(); }
-      doc=next; rev=record.revision;adoptBadges(doc);
-      if(seedEvidence(doc) || !doc.badgeAwards){quietThrough=revision+1;mark();}
+      doc=next; rev=record.revision;savedBytes=D.byteLength(record.json);adoptBadges(doc);
+      if(seedEvidence(doc) || !doc.badgeAwards){quietThrough=revision+1;mark(false,true);}
       if(doc.settings.showGrowth === false) levelNotices.clear();
       else if(doc.settings.showGrowthHints === false) levelNotices.clearHints();
       growth.accept(record.json, publishedTail = next.events.at(-1), true);
@@ -162,7 +164,7 @@ const readCommittedGrowth = (() => {
         pendingQuoteObservation=false;
         if(doc===observed && personal() && PaletteBadges.fact(doc,'quoteShown')){
           if(passive || !doc.badgeAwards) quietThrough=revision+1;
-          mark();
+          mark(false,true);
         }
       });
     },
@@ -211,7 +213,7 @@ const readCommittedGrowth = (() => {
   }
   function markHintMetadata() {
     if(revision===saved) metadataOnlyRevision=revision+1;
-    mark();
+    mark(false,true);
   }
   function usedHint(id) { return PaletteLevel.rememberUsed(doc, id); }
   function rememberEvidence() { for(const id of PaletteLevel.used(doc)) viewedHints.add(id); }
@@ -265,8 +267,11 @@ const readCommittedGrowth = (() => {
       retry.disabled = !!storageOp;
     }
   }
-  const mark = (debounce = false) => {
+  const mark = (debounce = false, passive = false) => {
+    // Only a passive-only batch can consume the reserve. A pending user edit
+    // must not acquire that allowance merely because the date also changes.
     revision++;
+    if (!passive) lastUserRevision = revision;
     clearTimeout(noteTimer);
     if (debounce) {
       status();
@@ -307,11 +312,12 @@ const readCommittedGrowth = (() => {
           const fresh=changed ? Object.keys(nextBadges.earned).filter(id=>!badgeState.earned[id]) : [];
           const announce=personal() && ready && !storageOp && n>quietThrough;
           snapshot.badgeAwards=nextBadges.earned;
-          const json = JSON.stringify(snapshot), prefs = growthPrefs(doc.settings);
-          if (D.byteLength(json) > D.maxBytes)
+          const json = JSON.stringify(snapshot), bytes = D.byteLength(json), prefs = growthPrefs(doc.settings);
+          if (!D.canSaveBytes(bytes, savedBytes, lastUserRevision <= saved))
             throw Error('保存データの上限を超えました。不要な内容を減らしてから再試行してください。');
           const acknowledgedTips=doc.settings.introducedGrowthHints || [];
           rev = await S.write(db, rev, json);
+          savedBytes = bytes;
           if(noteChanged && snapshot.badgeFacts!==previousFacts) {
             if(doc.badgeFacts===previousFacts) doc.badgeFacts=snapshot.badgeFacts;
             else {
@@ -430,24 +436,45 @@ const readCommittedGrowth = (() => {
         '自分のデータが対象です。見本は保存しません。フォルダやブラウザを変える前に「セーブデータ(JSON)」を保存してください。',
       ),
     );
-    box.append(
-      button('セーブデータ(JSON)を保存', () => {
-        viewedHints.add('backup');
-        // Preserve emergency export when IndexedDB is unavailable. A successful
-        // export and its permanent achievement travel in the same backup.
-        const copy={...doc};
-        if(ready && readable && !failure && !corrupt && PaletteBadges.fact(copy,'backup')){
-          copy.settings={...doc.settings,usedGrowthHints:[...new Set([...(doc.settings.usedGrowthHints||[]),...viewedHints])]};
-          copy.badgeAwards=PaletteBadges.project(copy).earned;
-          if(D.byteLength(JSON.stringify(copy))<=D.maxBytes){
-            download(D.exportJSON(copy));
-            doc.badgeFacts=copy.badgeFacts;mark();
-            return;
-          }
+    const backupWarning = element('p', '');
+    backupWarning.setAttribute('role', 'status');
+    let shownCapacity;
+    function refreshBackupWarning() {
+      const capacity = D.backupCapacity(D.byteLength(JSON.stringify(doc)));
+      backupWarning.textContent = capacity === 'recovery'
+        ? 'このJSONは通常のロードの容量上限を超えます。退避専用です。元の画面でメモなどを減らし、改めてセーブデータを保存してください。'
+        : capacity === 'near'
+          ? '容量上限が近づいています。内容の追加や、別の日・環境での復元時の自動更新が上限を超える場合があります。メモなどを整理して余裕を確保してください。'
+          : '';
+      backupWarning.hidden = capacity === 'normal';
+      backupButton.textContent = capacity === 'recovery'
+        ? '退避専用JSONを保存（通常ロード不可）' : 'セーブデータ(JSON)を保存';
+      shownCapacity = capacity;
+      return capacity;
+    }
+    const backupButton = button('セーブデータ(JSON)を保存', () => {
+      const previousCapacity = shownCapacity;
+      const capacity = refreshBackupWarning();
+      // If passive updates changed the capacity since the dialog opened,
+      // show the newly applicable warning before the download is initiated.
+      if (capacity !== 'normal' && capacity !== previousCapacity) return;
+      viewedHints.add('backup');
+      // Preserve emergency export when IndexedDB is unavailable. A successful
+      // export and its permanent achievement travel in the same backup.
+      const copy={...doc};
+      if(ready && readable && !failure && !corrupt && PaletteBadges.fact(copy,'backup')){
+        copy.settings={...doc.settings,usedGrowthHints:[...new Set([...(doc.settings.usedGrowthHints||[]),...viewedHints])]};
+        copy.badgeAwards=PaletteBadges.project(copy).earned;
+        if(D.byteLength(JSON.stringify(copy))<=D.maxSaveBytes){
+          download(D.exportJSON(copy));
+          doc.badgeFacts=copy.badgeFacts;mark();
+          return;
         }
-        download(D.exportJSON(doc));
-      }),
-    );
+      }
+      download(D.exportJSON(doc));
+    });
+    box.append(backupWarning, backupButton);
+    refreshBackupWarning();
     if (corrupt)
       box.append(
         button('元の保存内容をそのまま退避', async () => {
@@ -525,12 +552,13 @@ const readCommittedGrowth = (() => {
         PaletteTasks.resume(target, now);
         PaletteRoutines.sync(target, now);
         seedEvidence(target,now);target.badgeAwards=PaletteBadges.project(target).earned;
-        // Allow headroom for automatic visit/sync/badgeAwards appended during restore
-        // after D.parse() has already validated the imported document against maxBytes.
-        const json = JSON.stringify(target);
-        if (D.byteLength(json) > D.maxBytes + D.maxRestoreHeadroom)
+        // Reserve is inside maxBytes. A normalized replacement must itself fit
+        // the hard limit; a later restore can also incur additional passive growth.
+        const json = JSON.stringify(target), bytes = D.byteLength(json);
+        if (bytes > D.maxBytes)
           throw Error('保存データの上限を超えています。');
         rev = await S.write(db, rev, json);
+        savedBytes = bytes;
         growth.accept(json, publishedTail = target.events.at(-1), true);
         publishedVisible = target.settings.showGrowth !== false;
         publishedGrowthPrefs = growthPrefs(target.settings);
@@ -549,7 +577,7 @@ const readCommittedGrowth = (() => {
         corrupt = false;
         failure = '';
         saved = ++revision;
-        if(hiddenDuringWrite) mark(); // persist a concurrent hide without exposing a frame
+        if(hiddenDuringWrite) mark(false,true); // persist a concurrent hide without exposing a frame
         if (personal()) render();
         completed = true;
       } catch (e) {
@@ -905,7 +933,7 @@ const readCommittedGrowth = (() => {
       if (record) {
         rev = record.revision;
         try {
-          doc = D.parse(record.json, { maxBytes: Infinity, maxImportBytes: Infinity });adoptBadges(doc);
+          doc = D.parse(record.json, { maxBytes: Infinity, maxImportBytes: Infinity });savedBytes=D.byteLength(record.json);adoptBadges(doc);
           growth.accept(record.json, publishedTail = doc.events.at(-1), true);
           publishedVisible = doc.settings.showGrowth !== false;
           publishedGrowthPrefs = growthPrefs(doc.settings);
@@ -925,7 +953,7 @@ const readCommittedGrowth = (() => {
     if(maskToken) {
       if(!doc.settings.privateMode) {
         doc.settings.privateMode=true;
-        if(readable) mark();
+        if(readable) mark(false,true);
       } else if(readable) finishMask();
     }
     if(peerMaskEpoch) doc.settings.privateMode=true; // hide received while loading IndexedDB
@@ -934,7 +962,7 @@ const readCommittedGrowth = (() => {
       const needsBadgeMigration=seedEvidence(doc)||!doc.badgeAwards;
       quietThrough=revision+1;
       updateDay();
-      if(needsBadgeMigration && revision===saved) mark();
+      if(needsBadgeMigration && revision===saved) mark(false,true);
       quietThrough=revision;
     }
     render();
@@ -949,7 +977,7 @@ const readCommittedGrowth = (() => {
     if (day === checkedDay && doc === checkedDoc) return false;
     const restored = PaletteTasks.resume(doc, now);
     const synced=PaletteRoutines.sync(doc,now);
-    if (D.visit(doc, now) || restored || synced) mark();
+    if (D.visit(doc, now) || restored || synced) mark(false,true);
     checkedDay = day;
     checkedDoc = doc;
     const refresh = displayedDay !== day || restored || synced;

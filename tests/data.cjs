@@ -278,24 +278,59 @@ test('parse rejects unknown properties, __proto__ own properties, excessive held
   assert.deepEqual(D.parse(compact, { maxBytes: Infinity, maxImportBytes: Infinity }), jp);
 });
 
-test('restore headroom allows small automatic next-day visit growth while still bounding runaway writes', () => {
-  const prevDay = new Date('2026-12-20T12:00:00.000Z');
-  const nextDay = new Date('2026-12-21T12:00:00.000Z');
+test('restore headroom inside maxBytes keeps restored backups re-importable across days (#80)', () => {
+  assert.equal(D.maxSaveBytes, D.maxBytes - D.maxRestoreHeadroom);
+  const day1 = new Date('2026-12-20T12:00:00.000Z');
+  const day2 = new Date('2026-12-21T12:00:00.000Z');
+  const day3 = new Date('2026-12-22T12:00:00.000Z');
   const doc = D.empty();
   doc.note = '日本語の架空メモ。'.repeat(60);
-  D.visit(doc, prevDay);
-  const exported = D.exportJSON(doc);
-  const exactLimit = D.byteLength(JSON.stringify(doc));
+  doc.settings.theme = 'piyochiku';
+  D.visit(doc, day1);
+  const exported1 = D.exportJSON(doc);
+  const scaledSaveLimit = D.byteLength(JSON.stringify(doc));
+  const scaledMaxBytes = scaledSaveLimit + D.maxRestoreHeadroom;
 
-  // Imported candidate passes D.parse() at the exact compact limit.
-  const target = D.parse(exported, { maxBytes: exactLimit, maxImportBytes: D.byteLength(exported) });
-  // Next-day automatic visit grows the document past exactLimit, within maxRestoreHeadroom.
-  D.visit(target, nextDay);
-  const grownBytes = D.byteLength(JSON.stringify(target));
-  assert.ok(grownBytes > exactLimit, 'next-day visit should grow the serialized document');
-  assert.ok(grownBytes <= exactLimit + D.maxRestoreHeadroom, 'visit growth must fit within restore headroom');
+  // Day 2: restore backup saved at the normal save limit -> visit grows into headroom, still <= maxBytes.
+  const restored = D.parse(exported1, { maxBytes: scaledMaxBytes, maxImportBytes: D.byteLength(exported1) });
+  D.visit(restored, day2);
+  const restoredBytes = D.byteLength(JSON.stringify(restored));
+  assert.ok(restoredBytes > scaledSaveLimit, 'next-day visit should grow past the normal save limit');
+  assert.ok(restoredBytes <= scaledMaxBytes, 'restored state must stay within maxBytes');
 
-  // Growth beyond exactLimit + maxRestoreHeadroom is still rejected.
-  const tooLarge = D.byteLength(JSON.stringify({ ...target, note: target.note + 'x'.repeat(D.maxRestoreHeadroom) }));
-  assert.ok(tooLarge > exactLimit + D.maxRestoreHeadroom);
+  // Day 2 -> Day 3: re-exporting the restored document must still parse and restore in another environment.
+  const exported2 = D.exportJSON(restored);
+  const reloaded = D.parse(exported2, { maxBytes: scaledMaxBytes, maxImportBytes: D.byteLength(exported2) });
+  D.visit(reloaded, day3);
+  assert.ok(D.byteLength(JSON.stringify(reloaded)) <= scaledMaxBytes);
+  assert.equal(reloaded.note, doc.note);
+  assert.equal(reloaded.settings.theme, 'piyochiku');
+  assert.equal(reloaded.events.length, 3);
+
+  // External input exceeding maxBytes after restore-time growth is rejected before persisting.
+  const overflow = D.byteLength(JSON.stringify({ ...reloaded, note: reloaded.note + 'x'.repeat(D.maxRestoreHeadroom) }));
+  assert.ok(overflow > scaledMaxBytes);
+  assert.throws(
+    () => D.parse(JSON.stringify({ ...reloaded, note: reloaded.note + 'x'.repeat(D.maxRestoreHeadroom) }), { maxBytes: scaledMaxBytes }),
+    /保存データの上限/,
+  );
+});
+
+test('automatic daily writes can use reserved capacity without raising the hard limit (#80)', () => {
+  const before = D.maxSaveBytes + 200;
+  assert.equal(D.canSaveBytes?.(before + 200, before, true), true, 'passive growth after restore must be savable');
+  assert.equal(D.canSaveBytes(before + 200, before, false), false, 'ordinary edits cannot consume reserved capacity');
+  assert.equal(D.canSaveBytes(before, before, false), true);
+  assert.equal(D.canSaveBytes(before - 100, before, false), true);
+  assert.equal(D.canSaveBytes(D.maxSaveBytes, D.maxSaveBytes - 1, false), true);
+  assert.equal(D.canSaveBytes(D.maxSaveBytes + 1, D.maxSaveBytes - 1, false), false);
+  assert.equal(D.canSaveBytes(D.maxBytes, before, true), true);
+  assert.equal(D.canSaveBytes(D.maxBytes + 1, before, true), false);
+});
+
+test('backup capacity distinguishes ordinary, near-limit and recovery-only exports (#80)', () => {
+  assert.equal(D.backupCapacity?.(D.maxSaveBytes), 'normal');
+  assert.equal(D.backupCapacity(D.maxSaveBytes + 1), 'near');
+  assert.equal(D.backupCapacity(D.maxBytes), 'near');
+  assert.equal(D.backupCapacity(D.maxBytes + 1), 'recovery');
 });
