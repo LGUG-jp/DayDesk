@@ -48,6 +48,28 @@ async function main() {
 
     async function make(label, cycle, when) {
       await p.locator('#new-routine').click();
+      if (cycle === 'daily') {
+        assert.deepEqual(
+          await p.locator('.routine-editor .routine-heading').allTextContents(),
+          ['基本情報', '繰り返し設定'],
+          'routine editor groups basic info and schedule sections',
+        );
+        assert.equal(await p.locator('.routine-editor .routine-preview-tag').count(), 1);
+        assert.equal(await p.locator('.routine-editor .routine-actions.is-add .plan-submit').count(), 1);
+        const dailyUi = await p.evaluate(() => {
+          const name = document.querySelector('.routine-editor input[aria-label="ルーチン名"]');
+          const time = document.querySelector('.routine-editor input[aria-label="出現時刻"]');
+          const group = time?.closest('.routine-group');
+          return {
+            nameType: name?.type,
+            sameRadius: getComputedStyle(name).borderTopLeftRadius === getComputedStyle(time).borderTopLeftRadius,
+            timeCompact: time.getBoundingClientRect().width < group.getBoundingClientRect().width * 0.65,
+          };
+        });
+        assert.equal(dailyUi.nameType, 'text');
+        assert.equal(dailyUi.sameRadius, true, 'name and time inputs share rounded borders');
+        assert.equal(dailyUi.timeCompact, true, 'time input stays compact inside its row');
+      }
       await get('ルーチン名').fill(label);
       await get('周期').selectOption(cycle);
       assert.equal(await get('出現時刻').isVisible(), cycle === 'daily');
@@ -244,6 +266,21 @@ async function main() {
     assert((await names()).includes('朝のチェック'));
     assert.equal(await p.locator('output').innerText(), '0');
     await p.locator('#routines .name').filter({ hasText: '朝のチェック' }).click();
+    assert.deepEqual(
+      await p.locator('.routine-editor .routine-actions button').allTextContents(),
+      ['今回はしない', '削除…', '保存'],
+      'routine edit dialog puts action and primary save buttons in one footer row',
+    );
+    assert.ok(
+      await p.locator('.routine-editor .routine-actions button').evaluateAll(
+        ([skip, del, save]) =>
+          del.classList.contains('task-danger') &&
+          save.classList.contains('plan-submit') &&
+          save.getBoundingClientRect().left > del.getBoundingClientRect().right &&
+          del.getBoundingClientRect().left > skip.getBoundingClientRect().right,
+      ),
+      'edit footer keeps skip, danger delete, and right-aligned primary save in order',
+    );
     await get('ルーチン名').fill('朝のチェック（変更）');
     await click('保存');
     assert.equal(await p.evaluate(() => document.activeElement?.textContent), '朝のチェック（変更）');
