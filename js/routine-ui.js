@@ -63,27 +63,33 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
       form = element('form', '', 'routine-editor');
     form.noValidate = true;
     box.append(form);
-    function field(title, input, cls = '') {
-      const label = element('label', title, cls);
+    function section(heading, rows) {
+      const sec = element('section', '', 'routine-section');
+      const group = element('div', '', 'routine-group');
+      group.append(...rows);
+      sec.append(element('h3', heading, 'routine-heading'), group);
+      return sec;
+    }
+    function field(title, input, cls = 'routine-row-stack') {
+      const label = element('label', '', cls);
+      label.append(element('span', title, 'routine-row-title'), input);
       input.setAttribute('aria-label', title);
-      label.append(input);
-      form.append(label);
-      return input;
+      return [label, input];
     }
     function select(title, opts, value) {
-      const s = field(title, document.createElement('select'), 'routine-select-row');
+      const s = document.createElement('select');
       for (const [val, text] of opts) {
         const o = element('option', text);
         o.value = String(val);
         s.append(o);
       }
       s.value = String(value);
-      return s;
+      return field(title, s, 'routine-row routine-select-row');
     }
     function checks(legend, opts, checked) {
-      const f = element('fieldset', '', 'checks');
+      const f = element('fieldset', '', 'routine-subrow checks');
       f.append(element('legend', legend));
-      form.append(f);
+      const wrap = element('div', '', 'routine-checks');
       const inputs = opts.map(([val, text]) => {
         const l = element('label', ''),
           i = document.createElement('input');
@@ -91,20 +97,24 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
         i.value = String(val);
         i.checked = checked.includes(val);
         l.append(i, text);
-        f.append(l);
+        wrap.append(l);
         return i;
       });
+      f.append(wrap);
       return [f, inputs];
     }
-    const name = field('ルーチン名', document.createElement('input'));
+    const [nameRow, name] = field('ルーチン名', document.createElement('input'));
+    name.type = 'text';
     name.value = old?.name || '';
     name.required = true;
-    const note = field('メモ（任意）', document.createElement('textarea'));
+    name.placeholder = '例：メール確認、月次レポートの作成';
+    const [noteRow, note] = field('メモ（任意）', document.createElement('textarea'));
     note.rows = 3;
     note.className = 'item-note';
+    note.placeholder = '手順や注意点があれば記入（任意）';
     note.value = (old?.note || '').replace(/\r\n?/g, '\n');
-    const freq = select('周期', Object.entries(labels).reverse(), initial.frequency);
-    const time = field('出現時刻', document.createElement('input'));
+    const [freqRow, freq] = select('周期', Object.entries(labels).reverse(), initial.frequency);
+    const [timeRow, time] = field('出現時刻', document.createElement('input'), 'routine-row routine-time-row');
     time.type = 'time';
     time.value = initial.time;
     const [week, days] = checks(
@@ -120,13 +130,13 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
       ],
       initial.weekdays,
     );
-    const month = select(
+    const [monthRow, month] = select(
       '指定月',
       Array.from({ length: 12 }, (_, i) => [i + 1, i + 1 + '月']),
       initial.month,
     );
     let selectedMonthDay = String(initial.monthDay);
-    const dom = element('fieldset', '', 'routine-day-picker');
+    const dom = element('fieldset', '', 'routine-subrow routine-day-picker');
     dom.setAttribute('role', 'radiogroup');
     const dayLegend = element('legend', '指定日');
     dayLegend.id = 'routine-day-label';
@@ -160,17 +170,17 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
       domGrid.append(b);
     }
     // The dialog's heading is sticky: native focus scrolling alone can hide
-    // the first rows of the date grid underneath it.
-    function revealDay(b) {
-      const rect = b.getBoundingClientRect();
+    // controls or inline errors underneath it.
+    function revealInDialog(node) {
+      const rect = node.getBoundingClientRect();
       const top = dialog.querySelector('.line').getBoundingClientRect().bottom + 6;
       const bottom = dialog.getBoundingClientRect().bottom - 6;
       if (rect.top < top) dialog.scrollTop -= top - rect.top;
       else if (rect.bottom > bottom) dialog.scrollTop += rect.bottom - bottom;
     }
-    domGrid.onfocusin = (e) => {
-      if (dayButtons.includes(e.target)) revealDay(e.target);
-    };
+    // The section cards can make non-calendar fields scroll under the title
+    // too, especially when tabbing backwards through the weekday controls.
+    form.addEventListener('focusin', (e) => revealInDialog(e.target));
     domGrid.onkeydown = (e) => {
       const index = dayButtons.indexOf(e.target);
       if (index < 0 || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -189,11 +199,10 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
       e.preventDefault();
       chooseDay(dayButtons[next].dataset.value);
       dayButtons[next].focus({preventScroll:true});
-      revealDay(dayButtons[next]);
+      revealInDialog(dayButtons[next]);
     };
     dom.append(domGrid);
-    form.append(dom);
-    const mode = select('休日の場合', Object.entries(modeLabels), initial.holidayMode);
+    const [modeRow, mode] = select('休日の場合', Object.entries(modeLabels), initial.holidayMode);
     const [targets, flags] = checks(
       '調整対象',
       [
@@ -202,13 +211,64 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
       ],
       ['weekend', 'holidays'].filter((k) => initial[k]),
     );
+    const basicSec = section('基本情報', [nameRow, noteRow]);
+    const schedSec = section('繰り返し設定', [freqRow, timeRow, week, monthRow, dom, modeRow, targets]);
     const preview = element('p', '', 'preview');
     preview.setAttribute('aria-live', 'polite');
+    const previewTag = element('span', '', 'routine-preview-tag');
+    const previewText = element('span', '', 'routine-preview-text');
+    preview.append(previewTag, previewText);
+    function setPreview(tag, text, isError = false) {
+      previewTag.textContent = tag;
+      previewTag.classList.toggle('is-error', isError);
+      previewText.textContent = text;
+    }
     const err = element('span', '', 'task-error');
     err.setAttribute('role', 'alert');
-    const save = element('button', old ? '保存' : 'このルーチンを追加');
+    const save = element('button', old ? '保存' : 'このルーチンを追加', old ? 'plan-submit task-save' : 'plan-submit');
     save.type = 'submit';
-    form.append(preview, err, save);
+    const actions = element('div', '', old ? 'task-actions routine-actions' : 'routine-actions is-add');
+    if (old) {
+      let op;
+      const act = button('', () => {
+        dialog.close();
+        action(id, op);
+        focus(op === 'return' ? id : null, '.name');
+      });
+      const refreshAction = () => {
+        op = R.describe(live(id) || old).active ? 'skip' : 'return';
+        act.textContent = op === 'skip' ? '今回はしない' : '今すぐ復活';
+      };
+      refreshAction();
+      const del = button('削除…', () => {
+        const current = live(id);
+        if (!current) { dialog.close(); return; }
+        confirmEditorDelete('ルーチンを削除しますか？', current.name, () => live(id), () => {
+          const t = live(id);
+          if (t && R.remove(getDoc(), t, now())) commit();
+          dialog.close();
+          $('#new-routine').focus();
+        }, () => {
+          // Time may have passed during confirmation. Refresh derived
+          // status/preview only; retain inputs and the form's error message.
+          const message = err.textContent;
+          const errAnchor = err.previousElementSibling;
+          const invalidNote = note.hasAttribute('aria-invalid');
+          update();
+          if (message) {
+            errAnchor?.after(err);
+            err.textContent = message;
+          }
+          if (invalidNote) note.setAttribute('aria-invalid', 'true');
+          refreshAction();
+        });
+      });
+      del.className = 'task-danger';
+      actions.append(act, del, save);
+    } else {
+      actions.append(save);
+    }
+    form.append(basicSec, schedSec, preview, err, actions);
     const opts = () => ({
       frequency: freq.value,
       time: freq.value === 'daily' ? time.value : '00:00',
@@ -222,15 +282,15 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
     function update() {
       const v = opts(),
         at = now();
-      time.parentNode.hidden = v.frequency !== 'daily';
+      timeRow.hidden = v.frequency !== 'daily';
       week.hidden = v.frequency !== 'weekly';
-      month.parentNode.hidden = !['quarterly', 'semiannual', 'annual'].includes(v.frequency);
+      monthRow.hidden = !['quarterly', 'semiannual', 'annual'].includes(v.frequency);
       dom.hidden = ['daily', 'weekly'].includes(v.frequency);
       targets.hidden = v.holidayMode === 'none';
       err.textContent = '';
       note.removeAttribute('aria-invalid');
       if (!C.valid(v)) {
-        preview.textContent = '曜日・時刻または休日の調整対象を選んでください。';
+        setPreview('確認', '曜日・時刻または休日の調整対象を選んでください。', true);
         return;
       }
       // Same migration/edit rule as saving. Never mutate the live item while previewing.
@@ -239,12 +299,12 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
         try {
           R.edit(t, old.name, v, at);
         } catch (error) {
-          preview.textContent = error.message;
+          setPreview('確認', error.message, true);
           return;
         }
       }
       const s = R.describe(t, at);
-      preview.textContent = (s.active ? 'やること／' : '次回／') + details(s);
+      setPreview(s.active ? 'やること' : '次回', details(s));
     }
     form.onchange = form.oninput = update;
     update();
@@ -272,13 +332,17 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
       e.preventDefault();
       if (composing || locked) return;
       if (!name.value.trim() || !C.valid(opts())) {
+        preview.after(err);
         err.textContent = '名前と周期の設定を確認してください。';
+        revealInDialog(err);
         return;
       }
       if (!PaletteData.validItemNote(note.value)) {
+        basicSec.after(err);
         err.textContent = 'メモは5,000文字以内で入力してください。';
         note.setAttribute('aria-invalid', 'true');
         note.focus();
+        revealInDialog(err);
         return;
       }
       const spec = { ...opts(), note: note.value };
@@ -289,7 +353,9 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
         try {
           changed = t && R.editDocument(getDoc(), t, name.value, spec);
         } catch (error) {
+          preview.after(err);
           err.textContent = error.message;
+          revealInDialog(err);
           return;
         }
         if (!changed) {
@@ -304,42 +370,6 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
       commit();
       focus(targetId, '.name');
     };
-    if (old) {
-      const actions = element('div', '', 'task-actions');
-      let op;
-      const act = button('', () => {
-        dialog.close();
-        action(id, op);
-        focus(op === 'return' ? id : null, '.name');
-      });
-      const refreshAction = () => {
-        op = R.describe(live(id) || old).active ? 'skip' : 'return';
-        act.textContent = op === 'skip' ? '今回はしない' : '今すぐ復活';
-      };
-      refreshAction();
-
-      actions.append(
-        act,
-        button('削除…', () => {
-          const current = live(id);
-          if (!current) { dialog.close(); return; }
-          confirmEditorDelete('ルーチンを削除しますか？', current.name, () => live(id), () => {
-            const t = live(id);
-            if (t && R.remove(getDoc(), t, now())) commit();
-            dialog.close();
-            $('#new-routine').focus();
-          }, () => {
-            // Time may have passed during confirmation. Refresh derived
-            // status/preview only; retain inputs and the form's error message.
-            const message = err.textContent;
-            update();
-            err.textContent = message;
-            refreshAction();
-          });
-        }),
-      );
-      box.append(actions);
-    }
     name.focus();
   }
   function render() {

@@ -48,6 +48,33 @@ async function main() {
 
     async function make(label, cycle, when) {
       await p.locator('#new-routine').click();
+      if (cycle === 'daily') {
+        assert.deepEqual(
+          await p.locator('.routine-editor .routine-heading').allTextContents(),
+          ['基本情報', '繰り返し設定'],
+          'routine editor groups basic info and schedule sections',
+        );
+        assert.equal(await p.locator('.routine-editor .routine-preview-tag').count(), 1);
+        assert.equal(await p.locator('.routine-editor .routine-actions.is-add .plan-submit').count(), 1);
+        const dailyUi = await p.evaluate(() => {
+          const name = document.querySelector('.routine-editor input[aria-label="ルーチン名"]');
+          const time = document.querySelector('.routine-editor input[aria-label="出現時刻"]');
+          const group = time?.closest('.routine-group');
+          return {
+            nameType: name?.type,
+            sameRadius: getComputedStyle(name).borderTopLeftRadius === getComputedStyle(time).borderTopLeftRadius,
+            timeCompact: time.getBoundingClientRect().width < group.getBoundingClientRect().width * 0.65,
+          };
+        });
+        // #82: three ordinary lines of instructions should be visible before resizing.
+        const memo = get('メモ（任意）');
+        await memo.fill('架空の手順1\n架空の手順2\n架空の手順3');
+        assert(await memo.evaluate(el => el.scrollHeight <= el.clientHeight + 1), 'initial memo shows all three lines');
+        await memo.fill('');
+        assert.equal(dailyUi.nameType, 'text');
+        assert.equal(dailyUi.sameRadius, true, 'name and time inputs share rounded borders');
+        assert.equal(dailyUi.timeCompact, true, 'time input stays compact inside its row');
+      }
       await get('ルーチン名').fill(label);
       await get('周期').selectOption(cycle);
       assert.equal(await get('出現時刻').isVisible(), cycle === 'daily');
@@ -244,6 +271,54 @@ async function main() {
     assert((await names()).includes('朝のチェック'));
     assert.equal(await p.locator('output').innerText(), '0');
     await p.locator('#routines .name').filter({ hasText: '朝のチェック' }).click();
+    assert.deepEqual(
+      await p.locator('.routine-editor .routine-actions button').allTextContents(),
+      ['今回はしない', '削除…', '保存'],
+      'routine edit dialog puts action and primary save buttons in one footer row',
+    );
+    assert.ok(
+      await p.locator('.routine-editor .routine-actions button').evaluateAll(
+        ([skip, del, save]) =>
+          del.classList.contains('task-danger') &&
+          save.classList.contains('plan-submit') &&
+          save.getBoundingClientRect().left > del.getBoundingClientRect().right &&
+          del.getBoundingClientRect().left > skip.getBoundingClientRect().right,
+      ),
+      'edit footer keeps skip, danger delete, and right-aligned primary save in order',
+    );
+    // Follow the real keyboard order in the redesigned, scrollable editor.
+    // The sticky title must not cover a focused checkbox/select on the way back.
+    const beforeNarrow = p.viewportSize();
+    const oldCycle = await get('周期').inputValue();
+    const oldMode = await get('休日の場合').inputValue();
+    try {
+      await get('周期').selectOption('weekly');
+      await get('休日の場合').selectOption({ index: 1 });
+      for (const width of [320, 420]) {
+        await p.setViewportSize({ width, height: 450 });
+        const tops = await p.locator('.routine-actions button').evaluateAll(
+          buttons => buttons.map(b => b.getBoundingClientRect().top),
+        );
+        assert(Math.max(...tops) - Math.min(...tops) <= 1, 'edit actions stay on one line at ' + width + 'px');
+        await p.getByRole('button', { name: '保存', exact: true }).focus();
+        let reachedName = false;
+        for (let i = 0; i < 24; i++) {
+          await p.keyboard.press('Shift+Tab');
+          const [label, top, bottom, header, floor] = await p.evaluate(() => {
+            const e = document.activeElement, r = e.getBoundingClientRect(), d = e.closest('dialog');
+            return [e.getAttribute('aria-label') || e.textContent || e.value, r.top, r.bottom,
+              d.querySelector('.line').getBoundingClientRect().bottom, d.getBoundingClientRect().bottom];
+          });
+          assert(top >= header - 1 && bottom <= floor + 1, 'focused control visible: ' + label + ' at ' + width + 'px');
+          if (label === 'ルーチン名') { reachedName = true; break; }
+        }
+        assert(reachedName, 'reverse tab order returns to the name field');
+      }
+    } finally {
+      await p.setViewportSize(beforeNarrow);
+      await get('周期').selectOption(oldCycle);
+      await get('休日の場合').selectOption(oldMode);
+    }
     await get('ルーチン名').fill('朝のチェック（変更）');
     await click('保存');
     assert.equal(await p.evaluate(() => document.activeElement?.textContent), '朝のチェック（変更）');
