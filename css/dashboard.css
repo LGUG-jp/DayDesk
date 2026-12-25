@@ -157,7 +157,7 @@ dialog::backdrop { background:#26361c66 }
 #contents .task-error { margin:0; color:var(--urgent); font-size:var(--small); font-weight:bold }
 #contents .task-error:empty { display:none }
 #contents .task-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
-#contents .task-editor .task-actions { column-gap:clamp(4px,1.6vw,8px) }
+#contents .task-editor .task-actions, #contents .routine-editor .task-actions { column-gap:clamp(4px,1.6vw,8px) }
 #contents .task-actions .task-save { margin-left:auto }
 #contents .task-danger { background:#fdecec; border-color:#c96d68; color:#8f241e }
 #contents .task-danger:hover:enabled { background:#f9d8d6 }

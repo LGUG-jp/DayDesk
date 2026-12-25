@@ -66,6 +66,11 @@ async function main() {
             timeCompact: time.getBoundingClientRect().width < group.getBoundingClientRect().width * 0.65,
           };
         });
+        // #82: three ordinary lines of instructions should be visible before resizing.
+        const memo = get('メモ（任意）');
+        await memo.fill('架空の手順1\n架空の手順2\n架空の手順3');
+        assert(await memo.evaluate(el => el.scrollHeight <= el.clientHeight + 1), 'initial memo shows all three lines');
+        await memo.fill('');
         assert.equal(dailyUi.nameType, 'text');
         assert.equal(dailyUi.sameRadius, true, 'name and time inputs share rounded borders');
         assert.equal(dailyUi.timeCompact, true, 'time input stays compact inside its row');
@@ -281,6 +286,39 @@ async function main() {
       ),
       'edit footer keeps skip, danger delete, and right-aligned primary save in order',
     );
+    // Follow the real keyboard order in the redesigned, scrollable editor.
+    // The sticky title must not cover a focused checkbox/select on the way back.
+    const beforeNarrow = p.viewportSize();
+    const oldCycle = await get('周期').inputValue();
+    const oldMode = await get('休日の場合').inputValue();
+    try {
+      await get('周期').selectOption('weekly');
+      await get('休日の場合').selectOption({ index: 1 });
+      for (const width of [320, 420]) {
+        await p.setViewportSize({ width, height: 450 });
+        const tops = await p.locator('.routine-actions button').evaluateAll(
+          buttons => buttons.map(b => b.getBoundingClientRect().top),
+        );
+        assert(Math.max(...tops) - Math.min(...tops) <= 1, 'edit actions stay on one line at ' + width + 'px');
+        await p.getByRole('button', { name: '保存', exact: true }).focus();
+        let reachedName = false;
+        for (let i = 0; i < 24; i++) {
+          await p.keyboard.press('Shift+Tab');
+          const [label, top, bottom, header, floor] = await p.evaluate(() => {
+            const e = document.activeElement, r = e.getBoundingClientRect(), d = e.closest('dialog');
+            return [e.getAttribute('aria-label') || e.textContent || e.value, r.top, r.bottom,
+              d.querySelector('.line').getBoundingClientRect().bottom, d.getBoundingClientRect().bottom];
+          });
+          assert(top >= header - 1 && bottom <= floor + 1, 'focused control visible: ' + label + ' at ' + width + 'px');
+          if (label === 'ルーチン名') { reachedName = true; break; }
+        }
+        assert(reachedName, 'reverse tab order returns to the name field');
+      }
+    } finally {
+      await p.setViewportSize(beforeNarrow);
+      await get('周期').selectOption(oldCycle);
+      await get('休日の場合').selectOption(oldMode);
+    }
     await get('ルーチン名').fill('朝のチェック（変更）');
     await click('保存');
     assert.equal(await p.evaluate(() => document.activeElement?.textContent), '朝のチェック（変更）');

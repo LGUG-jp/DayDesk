@@ -109,7 +109,7 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
     name.required = true;
     name.placeholder = '例：メール確認、月次レポートの作成';
     const [noteRow, note] = field('メモ（任意）', document.createElement('textarea'));
-    note.rows = 2;
+    note.rows = 3;
     note.className = 'item-note';
     note.placeholder = '手順や注意点があれば記入（任意）';
     note.value = (old?.note || '').replace(/\r\n?/g, '\n');
@@ -178,9 +178,9 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
       if (rect.top < top) dialog.scrollTop -= top - rect.top;
       else if (rect.bottom > bottom) dialog.scrollTop += rect.bottom - bottom;
     }
-    domGrid.onfocusin = (e) => {
-      if (dayButtons.includes(e.target)) revealInDialog(e.target);
-    };
+    // The section cards can make non-calendar fields scroll under the title
+    // too, especially when tabbing backwards through the weekday controls.
+    form.addEventListener('focusin', (e) => revealInDialog(e.target));
     domGrid.onkeydown = (e) => {
       const index = dayButtons.indexOf(e.target);
       if (index < 0 || e.altKey || e.ctrlKey || e.metaKey) return;
