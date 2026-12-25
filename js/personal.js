@@ -221,7 +221,7 @@ const readCommittedGrowth = (() => {
   dialog.addEventListener('close', syncLevels);
   const syncJournal = (local = false) => journal.sync(personal() && ready && doc.settings.showGrowth !== false, local);
   const notice = $('#storage');
-  const note = $('textarea');
+  const note = $('.note textarea');
   // textarea exposes LF even when a restored JSON note contains CRLF or bare CR.
   const textareaValue = (text) => text.replace(/\r\n?/g, '\n');
   const unsaved = () => revision !== saved ||
@@ -712,7 +712,7 @@ const readCommittedGrowth = (() => {
     $('#hidden-list').textContent =
       '▸ 非表示リスト ' + hiddenItems.length + '件';
     const noteText = textareaValue(doc.note);
-    if (!composingNote && $('textarea').value !== noteText) $('textarea').value = noteText;
+    if (!composingNote && note.value !== noteText) note.value = noteText;
     syncJournal();
     counts(todayRows.length);
     history.refresh(replay,todayRows,now);

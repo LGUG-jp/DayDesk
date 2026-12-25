@@ -146,14 +146,24 @@ async function main(){
     assert.ok(!(await titles(p)).includes(fixture[5]));
     assert.match(await p.locator('.plan-group').last().innerText(),/過去の予定（1件）[\s\S]*模擬資格試験/);
     await p.getByRole('button',{name:/模擬資格試験/}).click();
-    p.once('dialog',d=>d.dismiss());await btn(p,'削除').click();
+    const memo= p.getByLabel('メモ（任意）',{exact:true});
+    await memo.fill('架空の予定メモ\n下書き');
+    // Escape used to dismiss the native confirmation, rather than discard
+    // editor input. Preserve that keyboard behavior in the in-page view.
+    await btn(p,'削除').click();await p.keyboard.press('Escape');
+    assert.equal(await memo.inputValue(),'架空の予定メモ\n下書き');
+    await btn(p,'削除').click();await btn(p,'キャンセル').click();
     assert.equal(await p.getByLabel('予定名',{exact:true}).inputValue(),fixture[5]);
-    p.once('dialog',d=>d.accept());await btn(p,'削除').click();await close(p);await ready(p);
+    assert.equal(await memo.inputValue(),'架空の予定メモ\n下書き');
+    await btn(p,'保存').click(); await p.getByRole('button',{name:/模擬資格試験/}).click();
+    assert.equal(await memo.inputValue(),'架空の予定メモ\n下書き');
+    await btn(p,'削除').click();await btn(p,'削除する').click();await close(p);await ready(p);
     await p.locator('#storage').click();
     const [dl]=await Promise.all([p.waitForEvent('download'),btn(p,'セーブデータ(JSON)を保存').click()]);
     const data=JSON.parse(await fs.readFile(await dl.path(),'utf8'));
     assert.equal(data.items.find(i=>i.name===fixture[5]).iconId,'event-exam');
     assert.ok(data.items.find(i=>i.name===fixture[5]).deletedAt);
+    assert.equal('note' in data.items.find(i=>i.name===fixture[5]),false);
     data.items[0].iconId='future-material';data.settings.privateMode=true;
     await p.getByLabel('ロードするデータ(JSON)を選択').setInputFiles({name:'example.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
     await btn(p,'全件を置き換える').click();await p.getByText('復元しました。',{exact:true}).waitFor();await close(p);
@@ -180,14 +190,32 @@ async function main(){
     const other=await page();
     await other.locator('#plans .name').first().click();
     assert.ok(await other.getByLabel('予定名',{exact:true}).inputValue());
+    await other.getByLabel('メモ（任意）',{exact:true}).fill('機密ではない架空下書き');
     await p.locator('#privacy').click();await ready(p);
-    await other.getByText('予定は非表示です。表示するにはカードの目のボタンを押してください。').waitFor();
+    await other.locator('#privacy[aria-pressed=true]').waitFor();
+    assert.equal(await other.locator('dialog[open]').count(),0,'mask closes rather than revives an editor');
+    assert.doesNotMatch(await other.locator('dialog').ariaSnapshot(),/架空下書き/);
     assert.deepEqual(await titles(other),[]);
     assert.doesNotMatch(await other.locator('dialog').ariaSnapshot(),/星空観察会|2028-|あと\d+日/);
     assert.equal(await other.locator('dialog .plan-form, #plans img, #plans time').count(),0);
     // Showing one tab must not unmask an already shared tab or revive its editor.
     await p.locator('#privacy').click();await ready(p);
     assert.deepEqual(await titles(other),[]);await other.close();
+    // Hide a separately open delete confirmation, not just the live editor.
+    await ready(p);
+    const confirming=await page();
+    await confirming.locator('#plans .name').first().click();
+    await confirming.getByLabel('メモ（任意）',{exact:true}).fill('削除確認中の架空下書き');
+    await confirming.getByLabel('予定名',{exact:true}).fill('削除確認前の未保存名');
+    await btn(confirming,'削除').click();
+    await btn(confirming,'削除する').waitFor();
+    await p.locator('#privacy').click();await ready(p);
+    await confirming.locator('#privacy[aria-pressed=true]').waitFor();
+    assert.equal(await confirming.locator('dialog[open], dialog .plan-form, dialog .dialog-action').count(),0);
+    assert.doesNotMatch(await confirming.locator('dialog').innerHTML(),/星空観察会|架空下書き|未保存名/);
+    await p.locator('#privacy').click();await ready(p);
+    assert.equal(await confirming.locator('dialog[open]').count(),0);
+    assert.deepEqual(await titles(confirming),[]);await confirming.close();
 
     // A backup that requests privacy also hides an already-open list in a peer.
     const listTab=await page();await listTab.locator('#all').click();

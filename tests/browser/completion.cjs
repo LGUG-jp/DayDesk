@@ -274,18 +274,18 @@ async function main() {
     // Keep this tab dirty while another commits. Clean tabs may synchronize;
     // a dirty tab must retain unsaved data and its old generation.
     await p.evaluate(()=>{window.qaConflictWrite=PaletteStore.write;PaletteStore.write=async()=>{throw new Error('mock denial');};});
-    await p.locator('textarea').fill('架空の未保存変更');
+    await p.locator('.note textarea').fill('架空の未保存変更');
     await p.locator('#storage').click();await close();
     await p.getByText('未保存・対処',{exact:true}).waitFor();
     p=active;
-    await p.locator('textarea').fill('架空の先行変更');await p.locator('#storage').click();await close();await ready();
+    await p.locator('.note textarea').fill('架空の先行変更');await p.locator('#storage').click();await close();await ready();
     p=stale;await complete('架空の競合完了',goldRoll);
-    await staticPose('normal');assert.equal(await p.locator('textarea').inputValue(),'架空の未保存変更');
+    await staticPose('normal');assert.equal(await p.locator('.note textarea').inputValue(),'架空の未保存変更');
     await p.evaluate(()=>{PaletteStore.write=window.qaConflictWrite;});
     await p.locator('#storage').click();await button('保存を再試行').click();
     await p.getByText(/別タブで更新されました/).waitFor();await close();await staticPose('normal');
     await p.reload();await ready();await count(0);await staticPose('normal');assert.equal(await draws(),0);
-    assert.equal(await p.locator('textarea').inputValue(),'架空の先行変更');
+    assert.equal(await p.locator('.note textarea').inputValue(),'架空の先行変更');
     // Once clean, this tab should pick up the committed rare pose, but must
     // never replay an animation performed by the other tab.
     await observeScenes();p=active;await complete('架空の競合完了',goldRoll);await ready();await count(1);

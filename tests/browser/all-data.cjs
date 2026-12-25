@@ -153,8 +153,8 @@ async function exercise(){
   await routine(synthetic+' 日次スキップ').locator('.name').click();await button('今回はしない').click();await ready();
   assert.equal(await page.locator('output').innerText(),'3');
   const scriptCount=await page.locator('script').count();
-  await page.locator('textarea').fill(memo);
-  assert.equal(await page.locator('textarea').inputValue(),memo);
+  await page.locator('.note textarea').fill(memo);
+  assert.equal(await page.locator('.note textarea').inputValue(),memo);
   assert.equal(await page.locator('script').count(),scriptCount);
   assert.equal(await page.locator('textarea script, main script, dialog script').count(),0);
   await page.locator('#guide').click();await label('重さのテーマ').selectOption({index:1});await closeDialog();await ready();
@@ -186,15 +186,15 @@ async function exercise(){
   const visible=await page.locator('#tasks .name').allInnerTexts(),routineOrder=await page.locator('#routines .name').allInnerTexts();
   assert(visible.includes(activeName));
   await launch('source',file,day,true);await assertMasked();assert.deepEqual(await exportData(),data);
-  await launch('http',url+'qa-app/index.html',day,true);assert.equal(await page.locator('textarea').inputValue(),'');await restore(data);
-  assert.equal(await page.locator('textarea').inputValue(),memo);
+  await launch('http',url+'qa-app/index.html',day,true);assert.equal(await page.locator('.note textarea').inputValue(),'');await restore(data);
+  assert.equal(await page.locator('.note textarea').inputValue(),memo);
   assert.equal(await page.locator('script').count(),scriptCount);
   assert.equal(await page.locator('textarea script, main script, dialog script').count(),0);
   await assertMasked();assert.deepEqual(await exportData(),data);
   await launch('http',url+'qa-app/',day,true);await assertMasked();const exported=await exportData();assert.deepEqual(exported,data);
   await launch('destination',file,day,true);await restore(exported);await assertMasked();
   await launch('destination',file,day,true);await assertMasked();assert.deepEqual(await exportData(),data);
-  assert.equal(await page.locator('textarea').inputValue(),memo);
+  assert.equal(await page.locator('.note textarea').inputValue(),memo);
   assert.equal(await page.locator('script').count(),scriptCount);
   assert.equal(await page.locator('textarea script, main script, dialog script').count(),0);
   assert.deepEqual(await page.locator('#tasks .name').allInnerTexts(),visible);
@@ -238,7 +238,7 @@ async function exercise(){
   const legacyXP=await page.evaluate(()=>readCommittedGrowth());
   assert.equal(legacyXP.totalXP,25); // recorded registrations 2+5+3, legacy completion 10 (not 30), local visit 5
   await restore(migrated);assert.deepEqual(await page.evaluate(()=>readCommittedGrowth()),legacyXP);
-  assert.equal(migrated.note,legacy.note);assert.equal(await page.locator('textarea').inputValue(),'旧形式\nメモ');
+  assert.equal(migrated.note,legacy.note);assert.equal(await page.locator('.note textarea').inputValue(),'旧形式\nメモ');
   assert.equal(migrated.items.find(i=>i.kind==='routine').starts,day);
   assert.equal(migrated.items.find(i=>i.kind==='countdown').iconId,null);
   assert.deepEqual(migrated.events.slice(0,legacy.events.length),legacy.events);

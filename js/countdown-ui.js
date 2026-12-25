@@ -15,6 +15,10 @@ function countdownControls({getDoc,commit,button}) {
     $('#title').textContent='';
   }
   dialog.addEventListener('close',()=>{if(!dialog.open) clearDialog();});
+  dialog.addEventListener('cancel',e=>{
+    const cancel=body().querySelector('[data-countdown-view="delete"] [data-cancel-delete]');
+    if(cancel){e.preventDefault();cancel.click();}
+  });
   function view(title,kind) {
     dialog.querySelectorAll('.line .dialog-action').forEach(node=>node.remove());
     show(title,[]);
@@ -170,6 +174,8 @@ function countdownControls({getDoc,commit,button}) {
           existing.iconId===spec.iconId && (existing.note||'').replace(/\r\n?/g,'\n')===spec.note) {
         finish(false); return;
       }
+      // A note-only edit does not prove that an existing icon was selected today.
+      const iconChanged=!existing || existing.iconId!==spec.iconId;
       let saved;
       try { saved=C.save(getDoc(),id,spec); }
       catch(error) {
@@ -179,15 +185,39 @@ function countdownControls({getDoc,commit,button}) {
         else date.focus();
         return;
       }
-      if(saved.iconId) PaletteBadges.fact(getDoc(),'icons',new Date(),saved.iconId);
+      if(iconChanged && saved.iconId) PaletteBadges.fact(getDoc(),'icons',new Date(),saved.iconId);
       finish(true,saved.id);
     };
     name.parentElement.after(err);
     if(id) {
       const actions=element('div','','task-actions');
-      actions.append(button('削除',()=>{
-        if(current() && window.confirm('この予定を削除しますか？')) finish(C.remove(getDoc(),id));
-      }));
+      const remove=button('削除',()=>{
+        if(!current()) return;
+        const originalTitle=$('#title').textContent;
+        const scrollTop=body().scrollTop;
+        // Use an in-page confirmation rather than the blocking native dialog:
+        // a peer's privacy mask must be able to clear this view and its draft.
+        const confirmation=view('この予定を削除しますか？','delete');
+        const choices=element('div','','task-actions');
+        const cancel=button('キャンセル',()=>{
+          if(!dialog.open || !confirmation.isConnected || hidden()) return;
+          if(!C.live(getDoc(),id)){clearDialog();dialog.close();return;}
+          show(originalTitle,[]);
+          body().replaceChildren(panel);
+          dialog.querySelector('.line form[method="dialog"]').before(save);
+          body().scrollTop=scrollTop;
+          remove.focus({preventScroll:true});
+        });
+        cancel.dataset.cancelDelete='';
+        const confirm=button('削除する',()=>{
+          if(dialog.open && confirmation.isConnected && !hidden()) finish(C.remove(getDoc(),id));
+        });
+        confirm.className='task-danger';
+        choices.append(cancel,confirm);
+        confirmation.append(element('p',C.live(getDoc(),id).name),choices);
+        cancel.focus();
+      });
+      actions.append(remove);
       form.append(actions);
     }
     name.focus();

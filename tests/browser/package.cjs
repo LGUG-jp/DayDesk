@@ -125,6 +125,7 @@ async function scenario(p,kind){
   // scheduled appearance on Monday verify the packaged holiday data is used.
   await p.locator('#new-routine').click();
   await p.getByLabel('ルーチン名',{exact:true}).fill(routine);
+  await p.getByLabel('メモ（任意）',{exact:true}).fill('架空のルーチン手順\n2行目');
   await p.getByLabel('周期',{exact:true}).selectOption('annual');
   await p.getByLabel('指定月',{exact:true}).selectOption('1');
   await p.getByRole('radiogroup',{name:'指定日',exact:true}).getByRole('radio',{name:'1日',exact:true}).click();
@@ -141,6 +142,7 @@ async function scenario(p,kind){
   await p.locator('#new-countdown').click();
   await p.getByLabel('予定名',{exact:true}).fill('架空の予定 '+kind);
   await p.getByLabel('日付',{exact:true}).fill('2027-01-10');
+  await p.getByLabel('メモ（任意）',{exact:true}).fill('架空の予定用メモ');
   await p.locator('.plan-form summary').click();
   const gallery=p.locator('.plan-form .icon-choice');
   await gallery.first().waitFor();
@@ -151,10 +153,13 @@ async function scenario(p,kind){
   const iconSrc=(await decode(p,'#plans img'))[0].src;
   assert.equal(iconSrc,icons.at(-1).src);
 
-  await p.locator('textarea').fill('架空の付箋 '+kind+'\n2行目');
+  await p.locator('.note textarea').fill('架空の付箋 '+kind+'\n2行目');
   await p.locator('#storage').click();await close(p);await ready(p);
   for(let i=1;i<=12;i++) await add(p,'架空のタスク '+i);
   const first=p.locator('#tasks .entry').filter({hasText:'架空のタスク 1'}).first();
+  await first.locator('.name').click();
+  await p.getByLabel('メモ（任意）',{exact:true}).fill('架空のタスク用メモ🐣');
+  await button(p,'保存').click();await ready(p);
   await first.locator('.task-weight').click();
   await p.getByRole('button',{name:/^ライト/}).click();await ready(p);
   const before=(await decode(p,'#tasks .weight-icon img'))[0].src;
@@ -180,7 +185,7 @@ async function scenario(p,kind){
   await p.emulateMedia({reducedMotion:'no-preference'});
   assert.equal(await p.locator('.portrait').getAttribute('data-scene'),null);
   await decode(p,'.portrait img');
-  assert.equal(await p.locator('textarea').inputValue(),'架空の付箋 '+kind+'\n2行目');
+  assert.equal(await p.locator('.note textarea').inputValue(),'架空の付箋 '+kind+'\n2行目');
   assert.equal(await p.getByRole('checkbox',{name:'架空のタスク 12を完了',exact:true}).count(),1);
   assert.equal((await decode(p,'#plans img'))[0].src,iconSrc);
   await p.locator('#history').click();assert.equal(await p.locator('.history-row').count(),12);await close(p);
@@ -192,6 +197,10 @@ async function scenario(p,kind){
   assert.match(await p.locator('.growth-history').innerText(),/伝説ぴよちくの初出現/);
   await p.keyboard.press('Escape');
   const data=await backup(p);
+  assert.equal(data.items.find(i=>i.name===routine).note,'架空のルーチン手順\n2行目');
+  assert.equal(data.items.find(i=>i.name==='架空の予定 '+kind).note,'架空の予定用メモ');
+  assert.equal(data.items.find(i=>i.name==='架空のタスク 1').note,'架空のタスク用メモ🐣');
+  assert.ok(data.events.every(e=>!Object.hasOwn(e,'note')));
   console.log('PASS',kind,': 5 features, stored 12 completions, 80 event + 8 weight icons, holiday adjustment, favicon/logo, 6 motion assets and held pose/reload');
   return data;
 }
@@ -239,7 +248,7 @@ async function main(){
     // The browser contexts/origins are independent. Restore the file backup
     // in HTTP, verify the actual serialized document and persisted held pose.
     await restore(web,fileData);await count(web,12);await pose(web,'legend');
-    assert.equal(await web.locator('textarea').inputValue(),'架空の付箋 file:\n2行目');
+    assert.equal(await web.locator('.note textarea').inputValue(),'架空の付箋 file:\n2行目');
     assert.deepEqual(await backup(web),fileData);
     assert.deepEqual(await web.evaluate(()=>readCommittedGrowth()),await file.evaluate(()=>readCommittedGrowth()));
     await web.reload();await ready(web);await pose(web,'legend');await count(web,12);
