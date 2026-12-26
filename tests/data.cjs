@@ -278,6 +278,19 @@ test('parse rejects unknown properties, __proto__ own properties, excessive held
   assert.deepEqual(D.parse(compact, { maxBytes: Infinity, maxImportBytes: Infinity }), jp);
 });
 
+test('invalid deeply nested records are rejected before compact reserialization (#92)', () => {
+  const raw = JSON.stringify(D.empty());
+  // A JSON parser may accept deeply nested arrays even when JSON.stringify
+  // cannot traverse them. Preserve the early schema rejection, rather than
+  // expanding an unvalidated external document to determine its compact size.
+  const nested = '['.repeat(20000) + '0' + ']'.repeat(20000);
+  for (const field of ['items','events']) {
+    const malformed = raw.replace('"'+field+'":[]','"'+field+'":['+nested+']');
+    assert.notEqual(malformed, raw);
+    assert.throws(() => D.parse(malformed), /データの形式・参照・履歴/);
+  }
+});
+
 test('restore headroom inside maxBytes keeps restored backups re-importable across days (#80)', () => {
   assert.equal(D.maxSaveBytes, D.maxBytes - D.maxRestoreHeadroom);
   const day1 = new Date('2026-12-20T12:00:00.000Z');
@@ -329,7 +342,11 @@ test('automatic daily writes can use reserved capacity without raising the hard 
 });
 
 test('backup capacity distinguishes ordinary, near-limit and recovery-only exports (#80)', () => {
-  assert.equal(D.backupCapacity?.(D.maxSaveBytes), 'normal');
+  assert.equal(D.maxBytes, 32 * 1024 * 1024);
+  assert.equal(D.maxImportBytes, 50 * 1024 * 1024);
+  assert.equal(D.backupCapacity(D.capacityWarningBytes - 1), 'normal');
+  assert.equal(D.backupCapacity(D.capacityWarningBytes), 'approaching');
+  assert.equal(D.backupCapacity(D.maxSaveBytes), 'approaching');
   assert.equal(D.backupCapacity(D.maxSaveBytes + 1), 'near');
   assert.equal(D.backupCapacity(D.maxBytes), 'near');
   assert.equal(D.backupCapacity(D.maxBytes + 1), 'recovery');

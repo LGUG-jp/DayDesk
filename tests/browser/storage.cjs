@@ -135,7 +135,7 @@ async function restore(p) {
 // an isolated HTTP response. No production test controls or real user data.
 async function capacityRoundTrip(url, errors) {
   const source = await fs.readFile(path.join(rootDir,'js/data.js'),'utf8');
-  const scaled = source.replace('const maxBytes = 20 * 1024 * 1024;', 'const maxBytes = 16 * 1024;')
+  const scaled = source.replace('const maxBytes = 32 * 1024 * 1024;', 'const maxBytes = 16 * 1024;')
     .replace('const maxRestoreHeadroom = 64 * 1024;', 'const maxRestoreHeadroom = 4 * 1024;');
   assert.notEqual(scaled, source);
   const browser = await chromium.launch({
@@ -159,6 +159,40 @@ async function capacityRoundTrip(url, errors) {
       return p;
     }
     const a = await isolated('2026-12-21');
+    const initialStorageBox=await a.locator('#storage').boundingBox();
+    const earlier = await a.evaluate(()=>{
+      const D=PaletteData, d=D.empty();
+      d.note='x'.repeat(D.capacityWarningBytes-D.byteLength(JSON.stringify(d)));
+      return d;
+    });
+    await load(a, earlier);
+    await restore(a);
+    await stable(a);
+    assert.equal(await a.locator('#storage').getAttribute('data-capacity-warning'),'');
+    assert.deepEqual(await a.locator('#storage').boundingBox(),initialStorageBox,'capacity indicator must not move or resize header controls');
+    assert.match(await a.locator('#storage').getAttribute('aria-description'),/保存容量上限/);
+    const originalViewport=a.viewportSize();
+    for (const [width,height] of [[1920,1080],[1280,720],[320,720],[390,844]]) {
+      await a.setViewportSize({width,height});
+      assert.equal(await a.getByRole('button',{name:'セーブ・ロード',exact:true}).count(),1);
+      assert.equal(await a.locator('#storage').innerText(),'セーブ・ロード');
+      const geometry=await a.evaluate(()=>{
+        const header=document.querySelector('header'), storage=document.querySelector('#storage');
+        const snap=()=>({headerWidth:header.scrollWidth,documentWidth:document.documentElement.scrollWidth,
+          rects:[header,...header.children,...document.querySelectorAll('main .panel')].map(el=>{
+            const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height];
+          })});
+        const warning=snap();
+        storage.removeAttribute('data-capacity-warning');
+        try{return {warning,normal:snap()};}finally{storage.setAttribute('data-capacity-warning','');}
+      });
+      assert.deepEqual(geometry.warning,geometry.normal,'warning layout at '+width+'x'+height);
+    }
+    await a.setViewportSize(originalViewport);
+    await a.locator('#storage').click();
+    await a.getByText(/容量上限の80%以上/).waitFor();
+    await a.getByText(/通常編集で増やせる残量/).waitFor();
+    await closeDialog(a);
     const fixture = await a.evaluate(()=>{
       const D=PaletteData, prior=new Date('2026-12-20T12:00:00');
       const d=D.empty();
@@ -249,6 +283,7 @@ async function capacityRoundTrip(url, errors) {
     await b.getByText('保存を再試行',{exact:true}).click();
     await stable(b);
     assert.equal((await readBackup(b)).note,'整理済みの架空メモ');
+    assert.equal(await b.locator('#storage').getAttribute('data-capacity-warning'),null);
   } finally {await browser.close();}
 }
 
