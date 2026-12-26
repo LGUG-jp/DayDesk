@@ -47,6 +47,11 @@ test('配布ZIPの公開、読み戻し、正常品を残さない失敗、ク�
     assert.equal(file.sha256, digest(expanded[file.path]));
   }
   assert.ok(names.includes('index.html') && names.includes('docs/holidays.md'));
+  assert.match(Buffer.from(expanded['LICENSE']).toString(), /MIT License[\s\S]*LGUG - Local Government Underground contributors/);
+  const notice = Buffer.from(expanded['NOTICE.txt']).toString();
+  assert.match(notice, /ぴよちく/);
+  assert.match(notice, /公共データ利用規約第1.0版/);
+  assert.ok(notice.includes('docs/holidays.md'));
   assert.equal(names.filter(x => x.startsWith('assets/icons/event-')).length, 80);
   assert.equal(names.filter(x => x.startsWith('assets/completion/')).length, 11);
   assert.equal(names.filter(x => x.startsWith('assets/welcome/')).length, 2);

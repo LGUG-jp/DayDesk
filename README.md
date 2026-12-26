@@ -188,3 +188,13 @@ npm run package
 - **個別に実行**：`node tests/browser/storage.cjs`（保存・復元）、`node tests/browser/tasks.cjs`（今日のタスク）、`node tests/browser/routines.cjs`（ルーチン）、`node tests/browser/note.cjs`（付箋メモ）、`node tests/browser/countdown.cjs`（カウントダウン）、`node tests/browser/history.cjs`（今日の完了）。ルーチン・付箋・カウントダウン・完了履歴のスクリーンショットは各テストで `SCREENSHOT` に出力先を指定します。
 - **全機能をまたぐ保存テスト**：`node tests/browser/all-data.cjs` は、独立した複数のプロファイルで直接起動とローカルHTTPを往復し、各機能を同時に含む架空のJSON・再起動後の表示・旧v1の読込を照合します。`node tests/browser/save-exit.cjs` は保存中の再読込警告と、確定前にタブを破棄した後の保存値を確認します。どちらも `npm run test:browser` に含まれます。
 - **祝日CSVの更新**：[原典と更新コマンド](docs/holidays.md)。同梱データは保守時にだけ更新し、アプリ実行中は外部に問い合わせません。
+
+## ライセンス
+
+TaskPalette のコード、ドキュメント、独自素材（ロゴ、ファビコン、各種アイコン、イラスト、アニメーションの原画と加工版）は [MIT ライセンス](LICENSE) で公開しています。[内閣府の祝日データ](docs/holidays.md)には公共データ利用規約第1.0版が、第三者の素材やライブラリにはそれぞれの利用条件が適用されます。配布時は各出典・著作権表示・利用条件を保持してください。詳しくは [NOTICE.txt](NOTICE.txt) をご覧ください。
+
+### 🐥 ぴよちくについて
+
+マスコット「ぴよちく」も、ほかの独自素材と同じく MIT ライセンスです。素材だけの利用も、改変・再配布・商用利用も大歓迎です。素材だけを配布する場合も、著作権表示と許諾文を含む [LICENSE](LICENSE) を一緒に添えてください。
+
+いろいろな場所で、ぴよちくに出会えることを楽しみにしています！
