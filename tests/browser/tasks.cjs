@@ -141,11 +141,32 @@ async function run(ctx) {
   await p.setViewportSize({ width: 1536, height: 720 });
   // Fill the remaining fixture through the normal form handler.
   await p.locator('#add').evaluate(f => {
-    for (let i = 10; i < 105; i++) {
-      f.querySelector('input').value = i === 10 ? '長文'.repeat(120) : '同名';
+    for (let i = 10; i < 104; i++) {
+      f.querySelector('input').value = i<45 ? String(i)+'あ'.repeat(90) : '同名';
       f.requestSubmit();
     }
   });
+  async function visibleAdded() {
+    assert.ok(await p.locator('#tasks').evaluate(list=>{
+      const area=list.getBoundingClientRect(), row=list.lastElementChild.getBoundingClientRect();
+      return row.top>=area.top-1 && row.bottom<=area.bottom+1;
+    }), 'the newly added row is visible without manually scrolling');
+    assert.ok(await p.locator('#add input').evaluate(e=>e===document.activeElement));
+  }
+  await visibleAdded();
+  await saved();
+  await p.locator('#guide').click();
+  await p.getByRole('checkbox',{name:'達成演出を表示する',exact:true}).uncheck();
+  await close();await saved();
+  // Starting from the top with a long list: verify reduced animation settings
+  // and that only the task list scrolls.
+  await p.locator('#tasks').evaluate(list=>list.scrollTop=0);
+  await p.locator('#add input').focus();
+  const otherScroll=()=>p.evaluate(()=>[window.scrollX,window.scrollY,...Array.from(document.querySelectorAll('.list:not(#tasks), .note textarea, #plans'),e=>e.scrollTop)]);
+  const beforeScroll=await otherScroll();
+  await add('最後の架空タスク'+'あ'.repeat(90));
+  await visibleAdded();
+  assert.deepEqual(await otherScroll(),beforeScroll);
   assert.equal(await counts(), 105);
   assert.deepEqual(await geometry(), start);
   const last = await p.locator('#tasks .entry').last().getAttribute('data-item-id');
