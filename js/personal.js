@@ -238,9 +238,17 @@ const readCommittedGrowth = (() => {
     status();
     syncLevels();
   }
-  dialog.addEventListener('cancel', e => { if (storageOp) e.preventDefault(); });
+  function dismissDialog(e) {
+    if (storageOp) { e.preventDefault(); return; }
+    // Use the same draft-preserving command as the visible Cancel button.
+    const cancel = $('#contents').querySelector('[data-editor-delete-cancel]');
+    if (cancel) { e.preventDefault(); cancel.click(); }
+  }
+  dialog.addEventListener('cancel', dismissDialog);
   dialog.addEventListener('keydown', e => {
-    if (storageOp && e.key === 'Escape') e.preventDefault();
+    // Handle Escape before the native cancel event, which can be
+    // non-cancelable on some Chromium close-watcher paths.
+    if (e.key === 'Escape') dismissDialog(e);
   });
   dialog.addEventListener('submit', e => { if (storageOp) e.preventDefault(); });
   dialog.addEventListener('close', () => {
@@ -407,6 +415,7 @@ const readCommittedGrowth = (() => {
       if (dialog.open && actions.isConnected) remove();
     });
     del.className = 'task-danger';
+    cancel.dataset.editorDeleteCancel = '';
     actions.append(cancel, del);
     box.replaceChildren(element('p', savedName), actions);
     cancel.focus();

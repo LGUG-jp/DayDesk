@@ -106,6 +106,40 @@ test('#66 routine deletion cancel retains schedule and holiday draft without wri
   assert.ok(removed.deletedAt); assert.equal(removed.name, expected[0]);
 }));
 
+test('#95 Escape cancels only deletion and restores the editor and its focused control', () => withPage(async ({ p, modal, field, click, saved, stable, addTask, addRoutine }) => {
+  await addTask('架空のタスク'); await addRoutine('架空のルーチン');
+  for (const [row, name, original] of [
+    ['#tasks .name', 'タスク名', '架空のタスク'],
+    ['#routines .name', 'ルーチン名', '架空のルーチン']
+  ]) {
+    const before = await saved();
+    await p.locator(row).first().click();
+    await field(name).fill('未保存の変更');
+    await field('メモ（任意）').fill('架空の編集中メモ');
+    if (name === 'ルーチン名') await field('周期').selectOption('monthly');
+    else await field('締め切り（任意）').fill('2027-03-02');
+    const deleteButton = modal.getByRole('button', { name: '削除…', exact: true });
+    for (let i = 0; i < 2; i++) {
+      await deleteButton.click();
+      assert.ok(await modal.getByRole('button', {name:'キャンセル',exact:true}).evaluate(e=>e===document.activeElement));
+      await p.keyboard.press('Escape');
+      assert.equal(await modal.count(), 1, 'Esc must leave the editor open');
+      assert.equal(await field(name).inputValue(), '未保存の変更');
+      assert.equal(await field('メモ（任意）').inputValue(), '架空の編集中メモ');
+      assert.equal(await (name === 'ルーチン名' ? field('周期') : field('締め切り（任意）')).inputValue(), name==='ルーチン名'?'monthly':'2027-03-02');
+      assert.ok(await deleteButton.evaluate(e=>e===document.activeElement));
+      assert.deepEqual(await saved(), before);
+    }
+    // A further Esc in the ordinary editor closes it without saving.
+    await p.keyboard.press('Escape');
+    assert.equal(await modal.count(),0);
+    assert.deepEqual(await saved(), before);
+    await p.locator(row).first().click();
+    assert.equal(await field(name).inputValue(),original);
+    await p.keyboard.press('Escape');
+  }
+}));
+
 test('#66 a waiting routine released during delete confirmation resumes with current status', () => withPage(async ({ p, modal, field, click, addRoutine }) => {
   await addRoutine('08:30の架空ルーチン', '08:30');
   await p.locator('#waiting').click();
