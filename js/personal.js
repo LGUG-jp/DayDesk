@@ -764,9 +764,13 @@ const readCommittedGrowth = (() => {
     input.value = '';
     mark();
     render();
+    const list = $('#tasks');
     if (doc.settings.animations !== false)
-      [...$('#tasks').children].find((entry) => entry.dataset.itemId === added.id)?.classList.add('task-added');
-    input.focus();
+      [...list.children].find((entry) => entry.dataset.itemId === added.id)?.classList.add('task-added');
+    // Appending at the end should expose the new row even in a full card.
+    // Scroll the task list only and keep focus ready for the next entry.
+    list.scrollTop = list.scrollHeight;
+    input.focus({preventScroll:true});
   });
   route($('#new-routine'),'onclick',()=>routines.edit());
   route($('#waiting'),'onclick',()=>{
