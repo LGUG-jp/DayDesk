@@ -62,6 +62,21 @@ function refreshWeights() {
   });
 }
 $('.portrait').append(iconImage(ICONS.mascot,'mascot-icon'));
+// The sticky title can cover natively scrolled focus targets, particularly
+// when Shift+Tab moves backwards. Adjust only the open dialog's own scroll.
+function revealInDialog(node) {
+  if (!dialog.open || !$('#contents').contains(node)) return;
+  const rect=node.getBoundingClientRect();
+  const top=dialog.querySelector('.line').getBoundingClientRect().bottom+6;
+  const bottom=dialog.getBoundingClientRect().bottom-6;
+  if (bottom<=top) return;
+  if (rect.height > bottom-top) {
+    // An unusually tall control cannot all fit: keep its beginning visible.
+    if (rect.top < top || rect.top > bottom) dialog.scrollTop += rect.top-top;
+  } else if (rect.top < top) dialog.scrollTop -= top-rect.top;
+  else if (rect.bottom > bottom) dialog.scrollTop += rect.bottom-bottom;
+}
+dialog.addEventListener('focusin',e=>revealInDialog(e.target));
 function show(title, lines) {
   dialog.querySelectorAll('.line .dialog-action').forEach(node => node.remove());
   $('#title').textContent = title;

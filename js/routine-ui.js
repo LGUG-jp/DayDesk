@@ -179,18 +179,6 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
       dayButtons.push(b);
       domGrid.append(b);
     }
-    // The dialog's heading is sticky: native focus scrolling alone can hide
-    // controls or inline errors underneath it.
-    function revealInDialog(node) {
-      const rect = node.getBoundingClientRect();
-      const top = dialog.querySelector('.line').getBoundingClientRect().bottom + 6;
-      const bottom = dialog.getBoundingClientRect().bottom - 6;
-      if (rect.top < top) dialog.scrollTop -= top - rect.top;
-      else if (rect.bottom > bottom) dialog.scrollTop += rect.bottom - bottom;
-    }
-    // The section cards can make non-calendar fields scroll under the title
-    // too, especially when tabbing backwards through the weekday controls.
-    form.addEventListener('focusin', (e) => revealInDialog(e.target));
     domGrid.onkeydown = (e) => {
       const index = dayButtons.indexOf(e.target);
       if (index < 0 || e.altKey || e.ctrlKey || e.metaKey) return;

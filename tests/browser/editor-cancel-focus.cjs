@@ -280,6 +280,44 @@ test('#82 item notes: Unicode boundary, error visible beside input, no-op, cance
 }));
 
 
+test('#96 task fields and badge buttons remain visible during forward and reverse keyboard navigation', () => withPage(async ({p,modal,field,close,addTask})=>{
+  await addTask('架空のフォーカス確認');
+  const assertFocusVisible=async()=>{
+    const b=await p.evaluate(()=>{
+      const active=document.activeElement, box=document.querySelector('#contents');
+      if(!box.contains(active))return null;
+      const rect=active.getBoundingClientRect(),dialog=document.querySelector('dialog[open]');
+      return {label:active.getAttribute('aria-label')||active.textContent||active.tagName,
+        top:rect.top,bottom:rect.bottom,header:dialog.querySelector('.line').getBoundingClientRect().bottom,
+        limit:dialog.getBoundingClientRect().bottom};
+    });
+    if(b)assert.ok(b.top>=b.header-1&&b.bottom<=b.limit+1,JSON.stringify(b));
+  };
+  for(const [width,height] of [[1920,1080],[1280,720],[960,540]]){
+    await p.setViewportSize({width,height});
+    await p.locator('#tasks .name').first().click();
+    const name=field('タスク名');
+    await name.focus();
+    for(let i=0;i<14;i++){
+      await p.keyboard.press('Tab');await assertFocusVisible();
+    }
+    for(let i=0;i<14;i++){
+      await p.keyboard.press('Shift+Tab');await assertFocusVisible();
+    }
+    assert.ok(await name.evaluate(e=>e===document.activeElement));
+    await close();
+    await p.locator('#badges-open').click();
+    await modal.getByRole('button',{name:'閉じる',exact:true}).focus();
+    for(let i=0;i<28;i++){
+      await p.keyboard.press('Tab');await assertFocusVisible();
+    }
+    for(let i=0;i<16;i++){
+      await p.keyboard.press('Shift+Tab');await assertFocusVisible();
+    }
+    await close();
+  }
+}));
+
 test('#82 JSON round-trip, failed save retry, history and sample separation', () => withPage(async ({ p, modal, field, click, close, saved, stable, addTask, addRoutine }) => {
   await addTask('架空タスク'); await addRoutine('架空手順');
   await p.locator('#new-countdown').click(); await field('予定名').fill('架空予定');
