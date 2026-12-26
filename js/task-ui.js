@@ -180,17 +180,34 @@ function taskControls({getDoc, commit, button, confirmEditorDelete}) {
     const label=row.querySelector('.name');label.title=t.name+'（編集）';label.onclick=()=>edit(t);
     row.prepend(grip);label.after(progress,weight);
   }
+  function refreshHidden(items, states) {
+    // Only touch the hidden-list view. An unrelated render must not rebuild
+    // an in-progress editor (or disturb an unchanged list).
+    const panel=$('#contents').querySelector('[data-task-hidden-list]');
+    if(!dialog.open || !panel) return;
+    const hidden=items.filter(t=>t.kind==='task'&&!t.deletedAt&&states.get(t.id)==='hidden');
+    const rows=[...panel.children];
+    if(panel.hasChildNodes() && rows.length===hidden.length && hidden.every((t,i)=>
+      rows[i].dataset.itemId===t.id && rows[i].firstChild.textContent===t.name)) return;
+    const focusedId=panel.contains(document.activeElement)
+      ? document.activeElement.closest('.hidden-task')?.dataset.itemId : null;
+    panel.replaceChildren();
+    for(const t of hidden) {
+      const row=element('p','','hidden-task');row.dataset.itemId=t.id;
+      row.append(element('span',t.name),button('今日に戻す',()=>{
+        if(PaletteTasks.returnTask(getDoc(),t.id)) commit();
+      }));panel.append(row);
+    }
+    if(!hidden.length)panel.textContent='非表示のタスクはありません。';
+    if(focusedId){
+      const same=[...panel.children].find(row=>row.dataset.itemId===focusedId);
+      (same?.querySelector('button')||panel.querySelector('button')||dialog.querySelector('button'))?.focus();
+    }
+  }
   function hidden(){
     const box=contents('今日はしない'), doc=getDoc(), {states}=PaletteData.replay(doc);
-    for(const t of [...doc.items].sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id))) {
-      if(t.kind!=='task'||t.deletedAt||states.get(t.id)!=='hidden')continue;
-      const p=element('p','','hidden-task');
-      p.append(element('span',t.name),button('今日に戻す',()=>{
-        if(PaletteTasks.returnTask(getDoc(),t.id)) commit();
-        hidden();(box.querySelector('button')||dialog.querySelector('button'))?.focus();
-      }));box.append(p);
-    }
-    if(!box.childElementCount)box.textContent='非表示のタスクはありません。';
+    const panel=element('div');panel.dataset.taskHiddenList='';box.append(panel);
+    refreshHidden([...doc.items].sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id)),states);
   }
-  return {decorate,hidden};
+  return {decorate,hidden,refreshHidden};
 }
