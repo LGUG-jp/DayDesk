@@ -1017,6 +1017,7 @@ const readCommittedGrowth = (() => {
       displayedDay = D.day(new Date());
       if (personal()) renderPreservingListFocus();
     }
+    if (personal()) routines.refreshPreview();
   }
   window.addEventListener('pagehide', () => {
     if (personal() && !composingNote) flush();

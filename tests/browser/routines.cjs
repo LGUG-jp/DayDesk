@@ -9,12 +9,68 @@ const { chromium } = require('playwright');
 
 const ROOT = pathToFileURL(path.resolve(__dirname, '../../index.html')).href;
 
+async function previewRollover(browser) {
+  const ctx=await browser.newContext({viewport:{width:1920,height:1080},timezoneId:'Asia/Tokyo',locale:'ja-JP',offline:true});
+  try {
+    const p=await ctx.newPage();
+    p.setDefaultTimeout(6000);
+    await p.clock.install({time:new Date('2026-12-31T23:58:00+09:00')});
+    await p.clock.pauseAt(new Date('2026-12-31T23:59:00+09:00'));
+    await p.goto(ROOT);
+    const stable=()=>p.waitForFunction("!document.querySelector('main').inert && document.querySelector('#storage').textContent==='セーブ・ロード'",undefined,{polling:50});
+    await stable();
+    if(await p.locator('#welcome-start').isVisible())await p.locator('#welcome-start').click();
+    const modal=p.locator('dialog[open]'), field=name=>modal.getByLabel(name,{exact:true});
+    const button=name=>modal.getByRole('button',{name,exact:true});
+    const preview=()=>modal.locator('.preview').innerText();
+    await p.locator('#new-routine').click();
+    await field('ルーチン名').fill('架空の木曜ルーチン');
+    await field('周期').selectOption('weekly');
+    await field('木').check();
+    assert.match(await preview(),/やること.*2026-12-31/s);
+    // A clock-driven refresh must not clear an existing validation message.
+    const longMemo='あ'.repeat(5001);
+    await field('メモ（任意）').fill(longMemo);
+    await button('このルーチンを追加').click();
+    assert.match(await modal.locator('.task-error').innerText(),/5,000/);
+    await p.clock.fastForward(60100);
+    await stable();
+    assert.match(await preview(),/次回.*2027-01-07/s);
+    assert.equal(await field('ルーチン名').inputValue(),'架空の木曜ルーチン');
+    assert.equal(await field('メモ（任意）').inputValue(),longMemo);
+    assert.equal(await field('メモ（任意）').getAttribute('aria-invalid'),'true');
+    assert.ok(await field('メモ（任意）').evaluate(e=>e===document.activeElement));
+    assert.match(await modal.locator('.task-error').innerText(),/5,000/);
+    await field('メモ（任意）').fill('架空の正しいメモ');
+    await button('このルーチンを追加').click();await stable();
+    await p.locator('#waiting').click();
+    assert.match(await p.locator('#routine-waiting').innerText(),/2027-01-07 00:00/);
+    await p.locator('#new-routine').click();
+    await field('ルーチン名').fill('架空の日次ルーチン');
+    await field('出現時刻').fill('00:01');
+    assert.match(await preview(),/次回.*2027-01-01 00:01/s);
+    // No persisted routine is due at this time; a draft needs its own wake.
+    await p.clock.fastForward(60000);
+    assert.match(await preview(),/やること.*2027-01-01 00:01/s);
+    await button('閉じる').click();
+    await p.locator('#new-routine').click();await field('ルーチン名').fill('架空の休止復帰テスト');
+    await field('周期').selectOption('weekly');await field('金').check();
+    assert.match(await preview(),/やること.*2027-01-01/s);
+    await p.clock.setSystemTime(new Date('2027-01-02T09:00:00+09:00'));
+    await p.evaluate(()=>window.dispatchEvent(new Event('pageshow')));
+    assert.match(await preview(),/次回.*2027-01-08/s);
+    await button('閉じる').click();
+    console.log('PASS #88: weekly year boundary, daily draft time, pageshow, validation and focus');
+  } finally { await ctx.close(); }
+}
+
 async function main() {
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH || undefined,
     args: ['--no-sandbox', '--disable-dev-shm-usage'],
   });
   try {
+    await previewRollover(browser);
     const ctx = await browser.newContext({
       viewport: { width: 1920, height: 1080 },
       timezoneId: 'Asia/Tokyo',
