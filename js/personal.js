@@ -720,6 +720,7 @@ const readCommittedGrowth = (() => {
     feedback.syncLayout();
     $('#hidden-list').textContent =
       '▸ 非表示リスト ' + hiddenItems.length + '件';
+    tasks.refreshHidden(items,states);
     const noteText = textareaValue(doc.note);
     if (!composingNote && note.value !== noteText) note.value = noteText;
     syncJournal();

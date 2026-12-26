@@ -11,10 +11,10 @@ const options = {
   args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
 };
 const jsonFile = (name, buffer) => ({ name, mimeType: 'application/json', buffer: Buffer.from(buffer) });
-async function withProfile(run) {
+async function withProfile(run, launchOptions = {}) {
   const profile = await mkdtemp(join(tmpdir(), 'taskpalette-tasks-'));
   try {
-    const ctx = await chromium.launchPersistentContext(profile, options);
+    const ctx = await chromium.launchPersistentContext(profile, { ...options, ...launchOptions });
     try { await run(ctx); } finally { await ctx.close(); }
   } finally { await rm(profile, { recursive: true, force: true }); }
 }
@@ -416,7 +416,57 @@ async function reviewRegressions(ctx) {
   await p.close();
   console.log('PASS review: same-day scans/writes=0, same-day JSON restore, due bounds/clear, edit IME, stale dialog identity, inactive/no-op writes=0');
 }
+async function hiddenListRollover(ctx) {
+  const p=await ctx.newPage();
+  p.setDefaultTimeout(6000);
+  await p.clock.install({time:new Date('2026-12-31T23:58:00+09:00')});
+  await p.clock.pauseAt(new Date('2026-12-31T23:59:00+09:00'));
+  await p.goto(url);
+  const ready=()=>p.waitForFunction("!document.querySelector('main').inert && document.querySelector('#storage').textContent==='セーブ・ロード'",undefined,{polling:50});
+  await ready();
+  if(await p.locator('#welcome-start').isVisible()) await p.locator('#welcome-start').click();
+  const names=['架空の非表示A','架空の非表示B'];
+  for(const name of names){
+    const input=p.locator('#add input');await input.fill(name);await input.press('Enter');await ready();
+  }
+  for(const wake of ['timer','pageshow']){
+    for(const name of names){
+      await p.getByRole('button',{name,exact:true}).click();
+      await p.getByRole('button',{name:'今日はしない',exact:true}).click();await ready();
+    }
+    await p.locator('#hidden-list').click();
+    const modal=p.locator('dialog[open]'), returns=modal.getByRole('button',{name:'今日に戻す',exact:true});
+    assert.equal(await returns.count(),2);
+    await returns.last().focus();
+    await p.evaluate(()=>window.dispatchEvent(new Event('pageshow')));
+    assert.ok(await returns.last().evaluate(e=>e===document.activeElement));
+    if(wake==='timer') await p.clock.fastForward(60100);
+    else{
+      await p.clock.setSystemTime(new Date('2027-01-02T00:00:00+09:00'));
+      await p.evaluate(()=>window.dispatchEvent(new Event('pageshow')));
+    }
+    await ready();
+    assert.deepEqual(await p.locator('#tasks .name').allInnerTexts(),names);
+    assert.match(await p.locator('#hidden-list').innerText(),/0件/);
+    assert.equal(await modal.count(),1);
+    assert.equal(await returns.count(),0,'returned tasks must not remain in the open dialog');
+    assert.match(await modal.innerText(),/非表示のタスクはありません。/);
+    assert.ok(await modal.getByRole('button',{name:'閉じる',exact:true}).evaluate(e=>e===document.activeElement));
+    await p.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await ready();
+    const events=await p.evaluate(async()=>{
+      const db=await PaletteStore.open();
+      try{return JSON.parse((await PaletteStore.read(db)).json).events.filter(e=>e.op==='return');}
+      finally{db.close();}
+    });
+    assert.equal(events.length,wake==='timer'?2:4,'each task returns exactly once per day');
+    await modal.getByRole('button',{name:'閉じる',exact:true}).click();
+  }
+  await p.close();
+  console.log('PASS #89: open hidden list, scheduled midnight and pageshow, focus, exactly-once automatic return');
+}
+
 (async () => {
+  await withProfile(hiddenListRollover,{locale:'ja-JP',timezoneId:'Asia/Tokyo'});
   await withProfile(run);
   await withProfile(reviewRegressions);
 })().catch(error => { console.error(error); process.exitCode = 1; });
