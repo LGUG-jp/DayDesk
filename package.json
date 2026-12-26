@@ -21,5 +21,6 @@
   "devDependencies": {
     "fflate": "0.8.4",
     "playwright": "1.57.0"
-  }
+  },
+  "license": "MIT"
 }
