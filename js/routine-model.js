@@ -199,13 +199,11 @@ const PaletteRoutines = (() => {
     t.updated = now.toISOString();
     return true;
   }
-  function undo(d, t, now = new Date()) {
-    const prev = D.completed(d)
-      .reverse()
-      .find((e) => e.target === t.id);
-    if (!prev || t.deletedAt || D.replay(d).states.get(t.id) !== 'done') return false;
-    D.action(d, t.id, 'undo', now);
-    const { active } = D.replay(d);
+  // Reuse the caller's current replay only within this synchronous undo.
+  function undo(d, t, now = new Date(), replay = D.replay(d)) {
+    const prev = replay.active.get(replay.latest.get(t.id));
+    if (!prev || t.deletedAt || replay.states.get(t.id) !== 'done') return false;
+    const { active } = D.action(d, t.id, 'undo', now, null, prev);
     let maxThrough = null;
     for (const e of d.events) {
       if (e.target !== t.id) continue;
