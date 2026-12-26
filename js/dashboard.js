@@ -273,15 +273,7 @@ function reset() {
   counts();
   drawPlans();
 }
-modeSelect.onchange = () => {
-  const keepSettings = dialog.open && dialog.contains(modeSelect);
-  syncModeControls();
-  reset();
-  if (keepSettings) {
-    $('#guide').onclick();
-    modeSelect.focus();
-  }
-};
+// personal.js owns the mode-change handler for both personal and sample data.
 $('#add').onsubmit = event => {
   event.preventDefault();
   const input = $('#add input');
