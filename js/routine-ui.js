@@ -18,7 +18,17 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
     after: '直後に繰り越し',
     skip: '今回はスキップ',
   };
-  let expanded = false;
+  let expanded = false, refreshOpenEditor = null, previewTimer;
+  function refreshPreview() {
+    clearTimeout(previewTimer);
+    refreshOpenEditor?.();
+  }
+  dialog.addEventListener('close', () => {
+    if (!dialog.open) {
+      clearTimeout(previewTimer);
+      refreshOpenEditor = null;
+    }
+  });
   const now = () => new Date();
   const active = () => R.list(getDoc()).active.map((x) => x.t);
   const live = (id) => getDoc().items.find((x) => x.kind === 'routine' && !x.deletedAt && x.id === id);
@@ -219,15 +229,17 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
     const previewText = element('span', '', 'routine-preview-text');
     preview.append(previewTag, previewText);
     function setPreview(tag, text, isError = false) {
-      previewTag.textContent = tag;
+      // Passive refreshes must not repeat the same aria-live announcement.
+      if (previewTag.textContent !== tag) previewTag.textContent = tag;
       previewTag.classList.toggle('is-error', isError);
-      previewText.textContent = text;
+      if (previewText.textContent !== text) previewText.textContent = text;
     }
     const err = element('span', '', 'task-error');
     err.setAttribute('role', 'alert');
     const save = element('button', old ? '保存' : 'このルーチンを追加', old ? 'plan-submit task-save' : 'plan-submit');
     save.type = 'submit';
     const actions = element('div', '', old ? 'task-actions routine-actions' : 'routine-actions is-add');
+    let refreshAction = () => {};
     if (old) {
       let op;
       const act = button('', () => {
@@ -235,7 +247,7 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
         action(id, op);
         focus(op === 'return' ? id : null, '.name');
       });
-      const refreshAction = () => {
+      refreshAction = () => {
         op = R.describe(live(id) || old).active ? 'skip' : 'return';
         act.textContent = op === 'skip' ? '今回はしない' : '今すぐ復活';
       };
@@ -280,8 +292,7 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
       holidays: flags[1].checked,
     });
     function update() {
-      const v = opts(),
-        at = now();
+      const v = opts();
       timeRow.hidden = v.frequency !== 'daily';
       week.hidden = v.frequency !== 'weekly';
       monthRow.hidden = !['quarterly', 'semiannual', 'annual'].includes(v.frequency);
@@ -289,7 +300,23 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
       targets.hidden = v.holidayMode === 'none';
       err.textContent = '';
       note.removeAttribute('aria-invalid');
+      refreshPreview();
+    }
+    refreshOpenEditor = () => {
+      // Recompute only derived content, preserving values, selection, focus
+      // and any existing validation message. The editor may be detached in
+      // a delete confirmation or replaced by another dialog.
+      if (!dialog.open || !form.isConnected) return;
+      const v = opts(), at = now(), midnight = new Date(at);
+      midnight.setHours(24,0,0,0);
+      let wakeAt = midnight.getTime();
+      const schedule = () => {
+        clearTimeout(previewTimer);
+        if (Number.isFinite(wakeAt)) previewTimer = setTimeout(refreshPreview, Math.max(1, wakeAt-Date.now()));
+      };
+      refreshAction();
       if (!C.valid(v)) {
+        schedule();
         setPreview('確認', '曜日・時刻または休日の調整対象を選んでください。', true);
         return;
       }
@@ -300,12 +327,15 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
           R.edit(t, old.name, v, at);
         } catch (error) {
           setPreview('確認', error.message, true);
+          schedule();
           return;
         }
       }
       const s = R.describe(t, at);
       setPreview(s.active ? 'やること' : '次回', details(s));
-    }
+      if (!s.active && s.at > at.getTime()) wakeAt = Math.min(wakeAt, s.at);
+      schedule();
+    };
     form.onchange = form.oninput = update;
     update();
     let composing = false,
@@ -449,11 +479,14 @@ function routineControls({ getDoc, commit, button, confirmEditorDelete }) {
   return {
     edit,
     render,
+    refreshPreview,
     toggle() {
       expanded = !expanded;
       render();
     },
     reset() {
+      clearTimeout(previewTimer);
+      refreshOpenEditor = null;
       expanded = false;
       waiting.hidden = true;
       waiting.replaceChildren();
