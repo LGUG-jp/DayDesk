@@ -15,10 +15,11 @@ const PaletteData = (() => {
   const keys = (o, allowed) => Object.keys(o).every((k) => allowed.includes(k));
   const encoder = new TextEncoder();
   const byteLength = (text) => encoder.encode(text).byteLength;
-  const maxBytes = 20 * 1024 * 1024;
+  const maxBytes = 32 * 1024 * 1024;
   const maxImportBytes = 50 * 1024 * 1024;
   const maxRestoreHeadroom = 64 * 1024;
   const maxSaveBytes = maxBytes - maxRestoreHeadroom;
+  const capacityWarningBytes = Math.ceil(maxSaveBytes * 0.8);
   // Passive updates (visits, automatic returns, derived metadata) may use
   // reserved space. User edits above the normal limit must not grow the
   // last successfully saved document. Neither path may exceed maxBytes.
@@ -26,7 +27,7 @@ const PaletteData = (() => {
     return bytes <= maxBytes && (passive || bytes <= Math.max(maxSaveBytes, previousBytes));
   }
   function backupCapacity(bytes) {
-    return bytes > maxBytes ? 'recovery' : bytes > maxSaveBytes ? 'near' : 'normal';
+    return bytes > maxBytes ? 'recovery' : bytes > maxSaveBytes ? 'near' : bytes >= capacityWarningBytes ? 'approaching' : 'normal';
   }
   const maxHeldDates = 2000;
   function exportJSON(d, limit = maxImportBytes) {
@@ -513,6 +514,6 @@ const PaletteData = (() => {
       throw Error('保存データの上限を超えています。');
     return d;
   }
-  return { empty, day, date, stamp, create, action, visit, parse, replay, completed, uid, rewardPose, itemNoteLimit, itemNoteLength, validItemNote, quotes, quoteFor, quoteText, quoteLimit, quoteAdd, quoteDelete, occurrenceDay, byteLength, exportJSON, canSaveBytes, backupCapacity, maxBytes, maxSaveBytes, maxImportBytes, maxRestoreHeadroom, maxHeldDates };
+  return { empty, day, date, stamp, create, action, visit, parse, replay, completed, uid, rewardPose, itemNoteLimit, itemNoteLength, validItemNote, quotes, quoteFor, quoteText, quoteLimit, quoteAdd, quoteDelete, occurrenceDay, byteLength, exportJSON, canSaveBytes, backupCapacity, maxBytes, maxSaveBytes, maxImportBytes, maxRestoreHeadroom, capacityWarningBytes, maxHeldDates };
 })();
 if (typeof module !== 'undefined') module.exports = PaletteData;

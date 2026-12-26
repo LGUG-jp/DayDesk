@@ -14,6 +14,9 @@ time { font-size:var(--title); font-variant-numeric:tabular-nums }
 button, header label, select, small { font-size:var(--small) }
 select { padding:6px; background:var(--paper); color:inherit; border-radius:8px }
 button { padding:5px 10px; white-space:nowrap }
+#storage { position:relative }
+#storage[data-capacity-warning] { border-style:dashed; border-color:#8a4a00 }
+#storage[data-capacity-warning]::after { content:"⚠" / ""; position:absolute; top:-5px; right:-5px; color:#74370d; background:var(--paper); border-radius:4px; font-size:.8em; line-height:1 }
 #guide, #new-routine { font-size:1.25rem; padding:1px 9px }
 main {
   display:grid;

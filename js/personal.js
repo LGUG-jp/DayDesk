@@ -265,7 +265,12 @@ const readCommittedGrowth = (() => {
           : unsaved()
             ? '保存中…'
             : 'セーブ・ロード';
-    notice.title = failure || '端末内保存・JSONバックアップ';
+    const capacityWarning = savedBytes >= D.capacityWarningBytes;
+    const guidance = '保存容量上限が近づいています。セーブ・ロードで使用量と対処を確認してください。';
+    notice.toggleAttribute('data-capacity-warning', capacityWarning);
+    if (capacityWarning) notice.setAttribute('aria-description', guidance);
+    else notice.removeAttribute('aria-description');
+    notice.title = failure || (capacityWarning ? guidance : '端末内保存・JSONバックアップ');
     if ($('#store-status'))
       $('#store-status').textContent =
         storageOp ? busyText : failure || (unsaved() ? '保存中…' : '端末内に保存済み');
@@ -322,7 +327,7 @@ const readCommittedGrowth = (() => {
           snapshot.badgeAwards=nextBadges.earned;
           const json = JSON.stringify(snapshot), bytes = D.byteLength(json), prefs = growthPrefs(doc.settings);
           if (!D.canSaveBytes(bytes, savedBytes, lastUserRevision <= saved))
-            throw Error('保存データの上限を超えました。不要な内容を減らしてから再試行してください。');
+            throw Error('保存データの上限を超えました。今回の変更は未保存です。まずJSONを退避し、不要なメモなどを整理できる場合は整理して再試行してください。履歴だけで上限に達した場合、現在の版では履歴を削除せず継続保存することはできません。');
           const acknowledgedTips=doc.settings.introducedGrowthHints || [];
           rev = await S.write(db, rev, json);
           savedBytes = bytes;
@@ -449,12 +454,18 @@ const readCommittedGrowth = (() => {
     backupWarning.setAttribute('role', 'status');
     let shownCapacity;
     function refreshBackupWarning() {
-      const capacity = D.backupCapacity(D.byteLength(JSON.stringify(doc)));
+      const bytes = D.byteLength(JSON.stringify(doc)), capacity = D.backupCapacity(bytes);
+      const mib = value => (value / (1024 * 1024)).toFixed(2) + ' MiB';
+      const usage = '画面内データ：' + mib(bytes) + ' / ' + mib(D.maxBytes) +
+        '（通常編集で増やせる残量：' + mib(Math.max(0, D.maxSaveBytes - bytes)) + '）';
+      const guidance = 'JSONを安全な場所に退避し、整理できる不要なメモなどがあれば減らしてください。履歴は自動削除しません。履歴だけで上限に達した場合は、この版では履歴を保持したまま新規保存を続けられません。';
       backupWarning.textContent = capacity === 'recovery'
-        ? 'このJSONは通常のロードの容量上限を超えます。退避専用です。元の画面でメモなどを減らし、改めてセーブデータを保存してください。'
+        ? 'このJSONは通常のロードの容量上限を超えます。退避専用です。\n' + usage + '\n' + guidance
         : capacity === 'near'
-          ? '容量上限が近づいています。内容の追加や、別の日・環境での復元時の自動更新が上限を超える場合があります。メモなどを整理して余裕を確保してください。'
-          : '';
+          ? '容量上限が近づいています。内容の追加や、別の日・環境での復元時の自動更新が上限を超える場合があります。\n' + usage + '\n' + guidance
+          : capacity === 'approaching'
+            ? '容量上限の80%以上を使用しています。早めに容量とバックアップを確認してください。\n' + usage + '\n' + guidance
+            : '';
       backupWarning.hidden = capacity === 'normal';
       backupButton.textContent = capacity === 'recovery'
         ? '退避専用JSONを保存（通常ロード不可）' : 'セーブデータ(JSON)を保存';
