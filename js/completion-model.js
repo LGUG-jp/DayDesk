@@ -6,13 +6,16 @@ const PaletteCompletion = (() => {
     const reward = replay.celebrationDays.get(day);
     return {pose:reward?.pose || 'normal', rare:reward?.rare || null};
   }
-  function record(d, eventId, rng = Math.random) {
-    const replay = D.replay(d), last = replay.lastCelebration;
-    const e = d.events.find(e => e.id === eventId && e.op === 'complete');
+  // An immediately preceding D.action may provide its fully validated result.
+  // The caller must use it synchronously, without intervening changes. Update
+  // the completed day's derived pose so the same result can drive rendering.
+  function record(d, eventId, rng = Math.random, replay = D.replay(d)) {
+    const last = replay.lastCelebration;
+    const e = d.events.at(-1);
     // Only the successful, newly completed operation may acquire an outcome.
     // Re-render, restore, retry and duplicate callbacks never draw another result.
-    if (!e || e !== d.events.at(-1) || last?.id !== eventId || e.celebration !== undefined || !replay.active.has(eventId))
-      return {animation:null,...state(d,e?.day,replay)};
+    if (!e || e.id !== eventId || e.op !== 'complete' || last?.id !== eventId || e.celebration !== undefined || !replay.active.has(eventId))
+      return {animation:null,...state(d,d.events.find(x=>x.id===eventId && x.op==='complete')?.day,replay)};
     let draw=null;
     if (last.first) {
       const n=rng();
@@ -20,6 +23,7 @@ const PaletteCompletion = (() => {
     }
     e.celebration={draw,milestone:last.milestone};
     const next=D.rewardPose(last.previousRare,last.milestone,draw);
+    Object.assign(replay.celebrationDays.get(e.day),next);
     const animation = next.rare
       ? (next.rare !== last.previousRare ? next.rare : null)
       : next.pose;
