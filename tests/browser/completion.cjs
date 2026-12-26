@@ -1,13 +1,13 @@
 // #12: real file: and HTTP subdirectory acceptance with disposable, fictional data.
 // CHROMIUM_PATH=/path/to/chromium [SCREENSHOT_DIR=...] node tests/browser/completion.cjs
 'use strict';
+const {launchClockedProfile,closeForRestart}=require('./helpers/clocked-profile.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
 const http = require('node:http');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require('playwright');
 
 const root = path.resolve(__dirname,'../..');
 const url = pathToFileURL(path.join(root,'index.html')).href;
@@ -28,7 +28,7 @@ async function main() {
   const errors=[], external=[], requests=[];
   const shots=process.env.SCREENSHOT_DIR;
   let ctx, p, server;
-  const launch=()=>chromium.launchPersistentContext(profile,{
+  const launch=()=>launchClockedProfile(profile,{
     executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu'],
     viewport:{width:1920,height:900},locale:'ja-JP',timezoneId:'Asia/Tokyo',acceptDownloads:true,reducedMotion:'no-preference',
   });
@@ -300,7 +300,7 @@ async function main() {
     await button('全件を置き換える').click();await p.getByText('復元しました。',{exact:true}).waitFor();await close();await ready();await count(15);await staticPose('legend');
     await p.reload();await ready();await count(15);await staticPose('legend');assert.equal(await draws(),0);
     assert.deepEqual(await growth(),originalGrowth);
-    await ctx.close();ctx=await launch();
+    await closeForRestart(ctx);ctx=await launch();
     await ctx.route(/^https?:\/\//,route=>route.abort());
     p=await openPage(url,'2026-12-26T12:00:00+09:00');
     await count(1);await staticPose('gold');assert.equal(await draws(),0);

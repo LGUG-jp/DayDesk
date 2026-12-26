@@ -2,9 +2,10 @@
 // CHROMIUM_PATH=/path/to/chromium [QUOTE_SHOTS=docs/qa/daily-quotes]
 // [QUOTE_ROOT=/path/to/unpacked/zip] node tests/browser/daily-quotes.cjs
 'use strict';
+const {launchClockedProfile,closeForRestart}=require('./helpers/clocked-profile.cjs');
 process.env.TZ='Asia/Tokyo';
 const assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),http=require('node:http');
-const {pathToFileURL}=require('node:url'),{chromium}=require('playwright'),D=require('../../js/data.js'),G=require('../../js/growth-model.js');
+const {pathToFileURL}=require('node:url'),D=require('../../js/data.js'),G=require('../../js/growth-model.js');
 const root=path.resolve(process.env.QUOTE_ROOT||path.join(__dirname,'../..'));
 const day1='2028-02-29T12:00:00+09:00',day2='2028-03-01T12:00:00+09:00',today=new Date(day1);
 const prefix='/qa/municipal/taskpalette/';
@@ -41,7 +42,7 @@ async function serve(req,res){
       panels:[...document.querySelectorAll('main .panel')].map(coords),width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight};
   });
   async function launch(){
-    ctx=await chromium.launchPersistentContext(profile,{executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu'],locale:'ja-JP',timezoneId:'Asia/Tokyo',viewport:{width:1920,height:1080},deviceScaleFactor:1,reducedMotion:'reduce',acceptDownloads:true});
+    ctx=await launchClockedProfile(profile,{executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu'],locale:'ja-JP',timezoneId:'Asia/Tokyo',viewport:{width:1920,height:1080},deviceScaleFactor:1,reducedMotion:'reduce',acceptDownloads:true});
     await ctx.route(/^https?:\/\//,r=>r.request().url().startsWith('http://127.0.0.1:')?r.continue():r.abort());
   }
   async function page(url=local,when=day1){
@@ -146,7 +147,7 @@ async function serve(req,res){
     assert.equal(quoteEvents(emptyBackup).filter(e=>e.op==='quote-delete').length,13);
     // Empty is not legacy/default. Persist through reload and real browser restart.
     await p.reload();await ready();assert(await header().isHidden());
-    await ctx.close();await launch();p=await page();assert(await header().isHidden());await assertFixed(bounds);
+    await closeForRestart(ctx);await launch();p=await page();assert(await header().isHidden());await assertFixed(bounds);
     await settings();assert.equal(await rows().count(),0);
     await add(hostile);assert.equal(await message(),hostile);assert.equal(await p.locator('#message b, #message template, .quote-text b, .quote-text template').count(),0);
     const hostileId=await rows().first().getAttribute('data-quote-id');await remove(hostileId);

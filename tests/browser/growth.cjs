@@ -1,7 +1,8 @@
 // Stage 2: exercise the actual dashboard, settings, storage, and journal using only fictional data.
 'use strict';
+const {launchClockedProfile,closeForRestart}=require('./helpers/clocked-profile.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
-const {pathToFileURL}=require('node:url'),{chromium}=require('playwright'),D=require('../../js/data.js');
+const {pathToFileURL}=require('node:url'),D=require('../../js/data.js');
 const today=new Date(2028,1,29,12),now='2028-02-29T12:00:00+09:00';
 function dashboard(){
   const d=D.empty();D.visit(d,today);
@@ -24,13 +25,21 @@ function visits(n){
 (async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'tp-growth-'));
   let ctx,p;
-  const launch=async()=>{ctx=await chromium.launchPersistentContext(dir,{executablePath:process.env.CHROMIUM_PATH||undefined,
-    args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu'],locale:'ja-JP',timezoneId:'Asia/Tokyo',viewport:{width:1920,height:1080},deviceScaleFactor:1,reducedMotion:'reduce'});
+  const launch=async(when=now,restoreSession=false)=>{ctx=await launchClockedProfile(dir,{executablePath:process.env.CHROMIUM_PATH||undefined,
+    args:[...(restoreSession?['--restore-last-session']:[]),'--no-sandbox','--disable-dev-shm-usage','--disable-gpu'],locale:'ja-JP',timezoneId:'Asia/Tokyo',viewport:{width:1920,height:1080},deviceScaleFactor:1,reducedMotion:'reduce'});
     p=await ctx.newPage();p.setDefaultTimeout(10000);p.on('pageerror',e=>errors.push(String(e)));
     await p.addInitScript(()=>{Math.random=()=>0.5;});
-    await p.clock.setFixedTime(new Date(now));await p.goto(pathToFileURL(path.resolve('index.html')).href);await ready();
+    await p.clock.setFixedTime(new Date(when));await p.goto(pathToFileURL(path.resolve('index.html')).href);await ready();
     const start=p.locator('#welcome-start');if(await start.isVisible())await start.click();};
   const ready=()=>p.waitForFunction(()=>!document.querySelector('main').inert&&document.querySelector('#storage').textContent==='セーブ・ロード');
+  async function assertVisits(days){
+    const visits=await p.evaluate(async()=>{
+      const db=await PaletteStore.open();
+      try{return JSON.parse((await PaletteStore.read(db)).json).events.filter(e=>e.op==='visit').map(e=>e.day);}
+      finally{db.close();}
+    });
+    assert.deepEqual(visits,days,'only the fixture days have one committed visit each');
+  }
   const close=()=>p.keyboard.press('Escape'), button=n=>p.getByRole('button',{name:n,exact:true});
   const geometry=()=>p.locator('main .panel').evaluateAll(es=>es.map(e=>[e.offsetLeft,e.offsetTop,e.offsetWidth,e.offsetHeight]));
   const open=async()=>{await p.locator('#growth-open').focus();await p.keyboard.press('Enter');await p.locator('.growth-journal').waitFor();};
@@ -80,7 +89,14 @@ function visits(n){
     await history.click();await guide.click();await shot('rules',p.locator('dialog:has(.growth-journal)'));await close();
     assert(await p.locator('#growth-open').evaluate(e=>e===document.activeElement));
     await toggle();assert(await p.locator('#growth-open').isHidden());assert.deepEqual(await geometry(),bounds);
-    await ctx.close();await launch();assert(await p.locator('#growth-mini').isHidden());
+    // A fresh process shares only the persistent profile, not an app page
+    // running the real clock. Exercise default startup AND explicit session restore.
+    for(const restoreSession of [false,true]){
+      await closeForRestart(ctx);await launch(now,restoreSession);
+      assert(await p.locator('#growth-mini').isHidden());
+      await assertVisits(['2028-02-29']);
+      assert.equal(await p.evaluate(()=>readCommittedGrowth().totalXP),3165);
+    }
     await p.locator('#tasks input[type=checkbox]').first().click();await ready();await toggle();await open();await total(3170);await close();
     await p.locator('#history').click();
     await p.locator('.history-row').filter({hasText:'会場の予約を確認'}).getByRole('button',{name:'取消'}).click();
@@ -101,6 +117,9 @@ function visits(n){
     await p.locator('#mode-exit').click();assert(await p.locator('#mode-exit').isHidden());await level(24);
     await p.clock.setFixedTime(new Date('2028-03-01T12:00:00+09:00'));await p.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await ready();
     await open();await total(3170);assert.equal(await p.locator('.growth-stats dd').nth(1).innerText(),'5 XP');await close();
+    await closeForRestart(ctx);await launch('2028-03-01T12:00:00+09:00',true);
+    await assertVisits(['2028-02-29','2028-03-01']);
+    await open();await total(3170);await close();
     await p.evaluate(()=>{PaletteStore.write=async()=>{throw Error('架空の保存失敗');};});
     await p.locator('#tasks input[type=checkbox]').first().click();await p.getByText('未保存・対処',{exact:true}).waitFor();
     await open();await total(3170);await close();
