@@ -297,7 +297,11 @@ test('#82 JSON round-trip, failed save retry, history and sample separation', ()
 
   await p.locator('#guide').click(); await p.locator('#mode').selectOption('many'); await close();
   assert.doesNotMatch(await p.locator('main').ariaSnapshot(),/架空タスク用メモ|架空ルーチン用メモ|架空予定用メモ/);
-  assert.equal(await p.locator('dialog textarea').filter({hasText:/架空.*用メモ/}).count(),0);
+  // The edited memo lives in the value property, not a textarea text node.
+  // Inspect even closed dialogs so sample mode cannot leave a personal draft behind.
+  const memoValues=await p.locator('dialog textarea').evaluateAll(elements=>elements.map(element=>element.value));
+  for (const value of memoValues)
+    assert.doesNotMatch(value,/架空タスク用メモ|架空ルーチン用メモ|架空予定用メモ/);
   await p.locator('#mode-exit').click();
   await p.locator('#plans .name').first().click();
   assert.equal(await field('メモ（任意）').inputValue(),inputs[2][1]); await close();
