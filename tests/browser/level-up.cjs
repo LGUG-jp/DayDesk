@@ -2,9 +2,10 @@
 // CHROMIUM_PATH=/usr/bin/chromium [LEVEL_SHOTS=docs/qa/growth-stage3]
 // [LEVEL_ROOT=/path/to/unpacked/zip] node tests/browser/level-up.cjs
 'use strict';
+const {launchClockedProfile,closeForRestart}=require('./helpers/clocked-profile.cjs');
 process.env.TZ='Asia/Tokyo';
 const assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),http=require('node:http');
-const {pathToFileURL}=require('node:url'),{chromium}=require('playwright'),D=require('../../js/data.js'),G=require('../../js/growth-model.js');
+const {pathToFileURL}=require('node:url'),D=require('../../js/data.js'),G=require('../../js/growth-model.js');
 const root=path.resolve(process.env.LEVEL_ROOT||path.join(__dirname,'../..'));
 const now='2028-02-29T12:00:00+09:00',today=new Date(now),name='架空資料の確認';
 const prefix='/qa/municipal/taskpalette/';
@@ -42,7 +43,7 @@ async function serve(req,res){
   const geometry=()=>p.locator('main .panel').evaluateAll(es=>es.map(e=>[e.offsetLeft,e.offsetTop,e.offsetWidth,e.offsetHeight]));
   const userInput=()=>p.getByLabel('タスク名',{exact:true});
   async function launch(){
-    ctx=await chromium.launchPersistentContext(profile,{executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu'],locale:'ja-JP',timezoneId:'Asia/Tokyo',viewport:{width:1920,height:1080},deviceScaleFactor:1,reducedMotion:'no-preference'});
+    ctx=await launchClockedProfile(profile,{executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu'],locale:'ja-JP',timezoneId:'Asia/Tokyo',viewport:{width:1920,height:1080},deviceScaleFactor:1,reducedMotion:'no-preference'});
     await ctx.route(/^https?:\/\//,r=>r.request().url().startsWith('http://127.0.0.1:')?r.continue():r.abort());
   }
   async function page(url=file,skipWelcome=true){
@@ -184,7 +185,7 @@ async function serve(req,res){
     await p.locator('#history').click();await p.locator('.history-row').filter({hasText:name}).getByRole('button',{name:'取消'}).click();
     await close();await ready();await level(1);await complete();await level(2);await quiet();
     // Restart keeps committed level, without replay.
-    await ctx.close();await launch();p=await page();await level(2);await quiet();
+    await closeForRestart(ctx);await launch();p=await page();await level(2);await quiet();
     // Another tab's successful write refreshes XP but never replays a notification.
     await restore(fixture(10));const peer=await page();await p.bringToFront();await complete();await show(10);await dismiss();
     await peer.bringToFront();await level(10,peer);await quiet(peer);await peer.close();

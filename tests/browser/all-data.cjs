@@ -1,12 +1,12 @@
 // Integration QA: only artificial data, real file/loopback app entry, no production service.
 'use strict';
+const {launchClockedProfile,closeForRestart}=require('./helpers/clocked-profile.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const os=require('node:os');
 const path=require('node:path');
 const http=require('node:http');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require('playwright');
 
 const root=path.resolve(__dirname,'../..');
 const file=pathToFileURL(path.join(root,'index.html')).href;
@@ -47,8 +47,8 @@ const task=name=>page.locator('#tasks .entry').filter({has:page.getByRole('butto
 const routine=name=>page.locator('#routines .entry').filter({has:page.getByRole('button',{name,exact:true})});
 
 async function launch(profile,entry,d=day,maskedBoot=false){
-  if(context) await context.close();
-  context=await chromium.launchPersistentContext(path.join(working,profile),{
+  if(context) await closeForRestart(context);
+  context=await launchClockedProfile(path.join(working,profile),{
     executablePath:process.env.CHROMIUM_PATH||undefined,
     args:['--no-sandbox','--disable-dev-shm-usage'],acceptDownloads:true,
     viewport:{width:1920,height:1080},locale:'ja-JP',timezoneId:'Asia/Tokyo',

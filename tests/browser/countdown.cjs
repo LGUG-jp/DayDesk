@@ -1,7 +1,8 @@
 // All names/dates in this QA are synthetic. SCREENSHOT optionally writes the full-HD dashboard.
 'use strict';
+const {launchClockedProfile,closeForRestart}=require('./helpers/clocked-profile.cjs');
 const assert=require('node:assert/strict'), fs=require('node:fs/promises'), os=require('node:os');
-const path=require('node:path'), {pathToFileURL}=require('node:url'), {chromium}=require('playwright');
+const path=require('node:path'), {pathToFileURL}=require('node:url');
 const url=pathToFileURL(path.resolve(__dirname,'../../index.html')).href;
 const fixture=['星空観察会','春の演奏会','読書会','架空の旅行','花だより','模擬資格試験'];
 const errors=[],requests=[];
@@ -12,7 +13,7 @@ const titles=p=>p.locator('#plans .plan-title').allTextContents();
 const dims=p=>p.locator('main .panel').evaluateAll(es=>es.map(e=>[e.offsetLeft,e.offsetTop,e.offsetWidth,e.offsetHeight]));
 async function main(){
   const profile=await fs.mkdtemp(path.join(os.tmpdir(),'palette-countdown-'));
-  const start=()=>chromium.launchPersistentContext(profile,{
+  const start=()=>launchClockedProfile(profile,{
     executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-dev-shm-usage'],
     viewport:{width:1920,height:1080},timezoneId:'Asia/Tokyo',locale:'ja-JP',offline:true,
   });
@@ -129,7 +130,7 @@ async function main(){
     assert.equal(await p.locator('#plans img').count(),0);
     await p.locator('#all').click();
     assert.doesNotMatch(await p.locator('dialog').ariaSnapshot(),/資格試験|2028-|あと\d+日/);
-    await close(p);await ctx.close();
+    await close(p);await closeForRestart(ctx);
     ctx=await start();p=await page(true);
     assert.deepEqual(await p.evaluate(()=>window.exposures),[]);
     assert.equal(await p.locator('#plans img, #plans [title], #plans time').count(),0);
@@ -173,7 +174,7 @@ async function main(){
     assert.match(await p.locator('#plans img').first().getAttribute('src'),/event-star/);
     // If an IndexedDB write is rejected, hide immediately; a restart must not flash the old visible snapshot.
     await p.evaluate(()=>{PaletteStore.write=async()=>{throw Error('テスト用保存拒否');};});
-    await p.locator('#privacy').click();await btn(p,'未保存・対処').waitFor();await ctx.close();
+    await p.locator('#privacy').click();await btn(p,'未保存・対処').waitFor();await closeForRestart(ctx);
     ctx=await start();p=await page(true);
     assert.deepEqual(await titles(p),[]);assert.deepEqual(await p.evaluate(()=>window.exposures),[]);
     await p.locator('#privacy').click();await ready(p);
@@ -183,7 +184,7 @@ async function main(){
     await p.locator('#privacy').click();await btn(p,'未保存・対処').waitFor();
     await p.locator('#privacy').click();
     assert.ok((await titles(p)).includes(fixture[0]));
-    await ctx.close();
+    await closeForRestart(ctx);
     ctx=await start();p=await page();
     assert.ok((await titles(p)).includes(fixture[0]));
     // A different tab can be the one being shared, including an open editor.
@@ -231,7 +232,7 @@ async function main(){
     await p.getByLabel('ロードするデータ(JSON)を選択').setInputFiles({name:'visible-example.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
     await btn(p,'全件を置き換える').click();await p.getByText('復元しました。',{exact:true}).waitFor();await close(p);
     assert.deepEqual(await titles(p),[],'restoring a visible backup must not disclose plans during screen sharing');
-    await ctx.close();ctx=await start();p=await page(true);
+    await closeForRestart(ctx);ctx=await start();p=await page(true);
     assert.deepEqual(await p.evaluate(()=>window.exposures),[]);assert.deepEqual(await titles(p),[]);
     await p.locator('#privacy').click();await ready(p);
     assert.ok((await titles(p)).includes(fixture[0]));
@@ -254,7 +255,7 @@ async function main(){
     await p.locator('#privacy[aria-pressed=true]').waitFor();
     await p.evaluate(()=>window.releaseRestore());
     await p.getByText('復元しました。',{exact:true}).waitFor();await close(p);await ready(p);
-    assert.deepEqual(await titles(p),[]);await ctx.close();
+    assert.deepEqual(await titles(p),[]);await closeForRestart(ctx);
     ctx=await start();p=await page(true);
     assert.deepEqual(await p.evaluate(()=>window.exposures),[]);assert.deepEqual(await titles(p),[]);
     assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);

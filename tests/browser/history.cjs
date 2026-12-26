@@ -1,12 +1,12 @@
 // Offline browser acceptance for #10. All fixtures are synthetic.
 // SCREENSHOT=docs/qa/history.png CHROMIUM_PATH=... node tests/browser/history.cjs
 'use strict';
+const {launchClockedProfile,closeForRestart}=require('./helpers/clocked-profile.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { chromium } = require('playwright');
 const root = pathToFileURL(path.resolve(__dirname, '../../index.html')).href;
 const day1 = '2026-12-22', day2 = '2026-12-23', day3 = '2026-12-24';
 const moment = (day, time) => new Date(day + 'T' + time + ':00+09:00');
@@ -14,7 +14,7 @@ const sameName = '架空の同名タスク', routineName = '架空の日次確�
 
 async function main() {
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'taskpalette-history-'));
-  const start = () => chromium.launchPersistentContext(profile, {
+  const start = () => launchClockedProfile(profile, {
     executablePath: process.env.CHROMIUM_PATH || undefined,
     args: ['--no-sandbox', '--disable-dev-shm-usage'],
     viewport: { width: 1920, height: 1080 }, timezoneId: 'Asia/Tokyo', locale: 'ja-JP', offline: true,
@@ -188,7 +188,7 @@ async function main() {
     if(process.env.SCREENSHOT) await p.screenshot({path:process.env.SCREENSHOT});
     await close();
     const data = await backup();
-    await ctx.close(); ctx = await start();
+    await closeForRestart(ctx); ctx = await start();
     await openPage(moment(day2,'23:59'));
     await count(3); await show(); await assertRows(3);
     // Local midnight, with timers paused to simulate tab sleep and then resume.
