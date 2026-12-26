@@ -109,3 +109,33 @@ test('record reuses its replay result and returns exactly the persisted state', 
   assert.equal(passes,1);
   assert.deepEqual({pose:result.pose,rare:result.rare},current(copy(d)));
 });
+
+test('validated completion replay remains equivalent to a full replay after draw, rare upgrades, undo and recompletion',()=>{
+  const d=D.empty();
+  for (const [i,n] of [.5,.5,.5,.005,.0005,.5].entries()) {
+    const t=D.create(d,'task','架空'+i,now);
+    const replay=D.action(d,t.id,'complete',now);
+    C.record(d,d.events.at(-1).id,()=>n,replay);
+    assert.deepEqual(replay,D.replay(d));
+    if (i===4) {
+      D.action(d,t.id,'undo',now);
+      const again=D.action(d,t.id,'complete',now);
+      C.record(d,d.events.at(-1).id,()=>assert.fail('must not redraw'),again);
+      assert.deepEqual(again,D.replay(d));
+    }
+  }
+});
+
+test('replay-local date cache cannot accept a malformed subsequent event',()=>{
+  const d=D.empty(); D.create(d,'task','架空',now);
+  const t=D.create(d,'task','架空2',now);D.action(d,t.id,'complete',now);
+  assert.doesNotThrow(()=>D.replay(d));
+  const original=d.events.at(-1).at;
+  for(const bad of ['2028-02-30T12:00:00.000Z','2028-04-01T12:00:00Z',{}]){
+    d.events.at(-1).at=bad;
+    assert.throws(()=>D.replay(d));
+  }
+  d.events.at(-1).at=original;
+  d.events.at(-1).day='2028-02-30';
+  assert.throws(()=>D.replay(d));
+});

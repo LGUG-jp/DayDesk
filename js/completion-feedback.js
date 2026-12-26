@@ -34,9 +34,9 @@ function completionFeedback(ui, enabled, personal) {
       planned=confirmed=checkpointFor(doc);
       clear();
     },
-    complete(doc,event,row) {
+    complete(doc,event,row,replay) {
       syncDay();
-      const result=PaletteCompletion.record(doc,event.id);
+      const result=PaletteCompletion.record(doc,event.id,undefined,replay);
       const days=new Map(planned.days);
       days.set(event.day,{pose:result.pose,rare:result.rare});
       planned={day:event.day,days};

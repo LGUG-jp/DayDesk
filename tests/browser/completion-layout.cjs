@@ -71,3 +71,38 @@ test('ルーチン完了直後に待機中リストを開いても次の行に�
   assert.equal(await p.locator('#tasks [data-completion-gap]').count(),1,'the unrelated task card keeps its slot');
   assert(boxes.bottom===null || boxes.bottom<=boxes.top+1,'completion overlay intersects the next routine: '+JSON.stringify(boxes));
 });
+
+test('#93: completion while a quote save is awaiting acknowledgement preserves both events',async t=>{
+  const p=await fixture(t);
+  await addTask(p,'架空の完了');
+  await p.evaluate(()=>{
+    const write=PaletteStore.write;
+    PaletteStore.write=async(...args)=>{
+      PaletteStore.write=write;
+      const result=await write(...args);
+      await new Promise(r=>{window.qaReleaseQuote=r;});
+      return result;
+    };
+  });
+  await p.locator('#guide').click();
+  await p.locator('#quote-settings').click();
+  await p.locator('.quote-form textarea').fill('架空の一言');
+  await p.locator('#quote-add').click();
+  await p.waitForFunction(()=>window.qaReleaseQuote);
+  await p.keyboard.press('Escape');
+  assert.equal(await p.locator('dialog[open]').count(),0);
+  await p.getByRole('checkbox',{name:'架空の完了を完了',exact:true}).click();
+  assert.equal(await p.locator('output').innerText(),'1');
+  assert.equal(await p.locator('#storage').innerText(),'保存中…');
+  await p.evaluate(()=>window.qaReleaseQuote());await ready(p);
+  const persisted=await p.evaluate(async()=>{
+    const db=await PaletteStore.open();try{
+      const d=PaletteData.parse((await PaletteStore.read(db)).json);
+      return {ops:d.events.map(e=>e.op),quotes:d.quotes.map(q=>q.text),xp:PaletteGrowth.project(d).totalXP};
+    }finally{db.close();}
+  });
+  assert.deepEqual(persisted.ops,['visit','register','quote-add','complete']);
+  assert.ok(persisted.quotes.includes('架空の一言'));
+  assert.equal(persisted.xp,19);
+  await p.reload();await ready(p);assert.equal(await p.locator('output').innerText(),'1');
+});

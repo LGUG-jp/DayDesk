@@ -195,7 +195,23 @@ const PaletteData = (() => {
     return {rare, pose:rare || (milestone !== null ? 'milestone'+milestone : 'normal')};
   }
   // 履歴は削除・編集しない。取消は元の完了を参照。名前は操作時の値。
+  // Repeat dates and timestamps are common in imported histories. Keep
+  // successful exact-string validations local to this one replay, bounded
+  // even for documents with entirely distinct stamps. Never cache objects,
+  // trust a prior document, or bypass the canonical checks for novel values.
+  function replayDateCheck(validate) {
+    const valid = new Set();
+    return value => {
+      if (typeof value !== 'string') return false;
+      if (valid.has(value)) return true;
+      if (!validate(value)) return false;
+      if (valid.size >= 4096) valid.clear();
+      valid.add(value);
+      return true;
+    };
+  }
   function replay(d) {
+    const validDay = replayDateCheck(date), validStamp = replayDateCheck(stamp);
     const items = new Map(d.items.map((t) => [t.id, t])),
       states = new Map(),
       active = new Map(),
@@ -223,8 +239,8 @@ const PaletteData = (() => {
           id(e.id) &&
           !seen.has(e.id) &&
           !items.has(e.id) &&
-          stamp(e.at) &&
-          date(e.day),
+          validStamp(e.at) &&
+          validDay(e.day),
       );
       if (e.localTime !== undefined)
         check(e.op === 'complete' && typeof e.localTime === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(e.localTime));
@@ -327,7 +343,7 @@ const PaletteData = (() => {
       check(e.op === 'undo' || e.undoOf === null);
       check(
         t.kind === 'routine' && ['complete', 'undo', 'skip'].includes(e.op)
-          ? stamp(e.occurrence)
+          ? validStamp(e.occurrence)
           : e.occurrence === null,
       );
     }

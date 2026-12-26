@@ -673,10 +673,10 @@ const readCommittedGrowth = (() => {
       rollover();
     }, delay);
   }
-  function render() {
+  function render(validatedReplay) {
     if (!personal()) return;
     quoteView.sync();badges.refresh();
-    const now=new Date(), replay=D.replay(doc), {states}=replay,
+    const now=new Date(), replay=validatedReplay || D.replay(doc), {states}=replay,
       items=[...doc.items].sort(order), todayRows=PaletteHistory.project(doc,D.day(now),now,replay);
     hiddenItems = items
       .filter((t) => t.kind === 'task' && !t.deletedAt && states.get(t.id) === 'hidden')
@@ -702,17 +702,18 @@ const readCommittedGrowth = (() => {
       row.querySelector('input').onchange = () => {
         const nextId = (row.nextElementSibling || row.previousElementSibling)?.dataset.itemId;
         const now = new Date();
-        D.action(
+        const validatedReplay = D.action(
           doc,
           t.id,
           'complete',
           now,
           null,
         );
-        feedback.complete(doc,doc.events.at(-1),row);
+        feedback.complete(doc,doc.events.at(-1),row,validatedReplay);
         if(failure) feedback.clear();
         mark();
-        render();
+        // No event mutation occurs between these synchronous operations.
+        render(validatedReplay);
         const next = [...list.children].find((entry) => entry.dataset.itemId === nextId);
         (next?.querySelector('input') || $('#add input')).focus();
       };
