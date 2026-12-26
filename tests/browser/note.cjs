@@ -50,11 +50,22 @@ async function main() {
     try {
       const p = await ctx.newPage();
       observe(p);
+      // Observe assignments to the mode selector, not unrelated handlers.
+      await p.addInitScript(() => {
+        let proto=HTMLSelectElement.prototype, descriptor;
+        while(proto && !(descriptor=Object.getOwnPropertyDescriptor(proto,'onchange')))proto=Object.getPrototypeOf(proto);
+        window.qaModeAssignments=0;
+        Object.defineProperty(proto,'onchange',{...descriptor,set(value){
+          if(this.id==='mode')window.qaModeAssignments++;
+          descriptor.set.call(this,value);
+        }});
+      });
       await p.clock.install({ time: new Date('2026-12-22T08:28:00+09:00') });
       await p.clock.pauseAt(new Date('2026-12-22T08:29:00+09:00'));
       await p.goto(root);
       await stable(p);
       if (await p.locator('#welcome-dialog').count()) await p.locator('#welcome-start').click();
+      assert.equal(await p.evaluate(()=>window.qaModeAssignments),1,'mode selector has one change owner');
       const originalGeom = await geometry(p);
       const note = p.locator('.note textarea');
 
@@ -306,6 +317,16 @@ async function main() {
       assert.equal(await quick.inputValue(), '', 'personal draft must not appear in a sample');
       await quick.fill('見本にだけ入力した架空下書き');
       await p.locator('#guide').click();
+      await p.locator('#mode').selectOption('empty');
+      assert.equal(await p.locator('#tasks .name').count(),0);
+      assert.equal(await quick.inputValue(),'');
+      assert.equal(await p.evaluate(()=>document.activeElement.id),'mode');
+      await p.locator('#mode').selectOption('many');
+      assert.equal(await p.locator('#tasks .name').count(),100);
+      assert.equal(await p.evaluate(()=>document.activeElement.id),'mode');
+      await p.locator('#mode').selectOption('long');
+      assert.ok((await p.locator('#tasks .name').first().textContent()).length>30);
+      assert.equal(await p.evaluate(()=>document.activeElement.id),'mode');
       await p.locator('#mode').selectOption('many');
       await closeDialog(p);
       assert.equal(await quick.inputValue(), '', 'changing sample resets its draft');
@@ -319,6 +340,11 @@ async function main() {
       assert.equal(await p.locator('#tasks .name').count(), 0, 'sample task was not persisted');
       assert.equal(await p.evaluate(() => document.activeElement.id), 'guide', 'return shortcut restores keyboard focus');
       assert.equal(await note.inputValue(), longLines);
+      await p.reload();await stable(p);
+      assert.equal(await note.inputValue(),longLines);
+      assert.equal(await p.locator('#tasks .name').count(),0);
+      assert.equal(await p.locator('#mode-exit').isHidden(),true);
+      assert.equal(await p.evaluate(()=>window.qaModeAssignments),1);
 
       // 10. Optional screenshot with clean synthetic memo content.
       if (process.env.SCREENSHOT) {
