@@ -369,3 +369,20 @@ test('optional item note validates 5,000 Unicode code points across task, routin
     assert.throws(() => D.parse(JSON.stringify(broken)));
   }
 });
+
+test('#90 stale or mismatched completion hint cannot bypass appended-event validation', () => {
+  const d=D.empty(), now=new Date(2027,2,1,12), t=D.create(d,'task','架空の作業',now);
+  const first=D.action(d,t.id,'complete',now);
+  const original=first.active.get(first.latest.get(t.id));
+  D.action(d,t.id,'undo',now,null,original);
+  const current=D.action(d,t.id,'complete',now);
+  assert.notEqual(current.latest.get(t.id),original.id);
+  const unchanged=JSON.stringify(d);
+  for(const bad of [original,{...original,id:'missing'}]){
+    assert.throws(()=>D.action(d,t.id,'undo',now,null,bad));
+    assert.equal(JSON.stringify(d),unchanged,'invalid undo rolls back without changing item or history');
+  }
+  const fresh=current.active.get(current.latest.get(t.id));
+  const validated=D.action(d,t.id,'undo',now,null,fresh);
+  assert.deepEqual(validated,D.replay(d));
+});

@@ -347,32 +347,38 @@ const PaletteData = (() => {
         if(defaults.has(q.id)) check(q.text===defaults.get(q.id));
       }
     }
-    return { states, active, visitDays: days, celebrationDays, lastCelebration };
+    return { states, active, latest, visitDays: days, celebrationDays, lastCelebration };
   }
   function completed(d) {
     return Array.from(replay(d).active.values());
   }
-  function action(d, key, op, now = new Date(), occurrence = null) {
+  // Callers may supply the completion selected from the current replay. The
+  // appended event is still fully validated against the current history.
+  function action(d, key, op, now = new Date(), occurrence = null, undoEvent = null) {
     const t = d.items.find((x) => x.id === key);
     check(
       t &&
         !t.deletedAt &&
         ['complete', 'undo', 'hide', 'return', 'skip'].includes(op),
     );
-    const prev =
-      op === 'undo'
-        ? completed(d)
-            .reverse()
-            .find((e) => e.target === key)
-        : null;
+    let prev = null;
+    if (op === 'undo') {
+      if (undoEvent) prev = undoEvent;
+      else {
+        const current = replay(d);
+        prev = current.active.get(current.latest.get(key));
+      }
+    }
     event(d, op, t, now, prev?.occurrence ?? occurrence, prev?.id ?? null);
+    let validated;
     try {
-      replay(d);
+      validated = replay(d);
     } catch (err) {
       d.events.pop();
       throw err;
     }
     t.updated = iso(now);
+    return validated;
   }
   function parse(raw, { maxBytes: byteLimit = maxBytes, maxImportBytes: importLimit = maxImportBytes } = {}) {
     check(typeof raw === 'string');

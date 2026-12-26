@@ -193,3 +193,36 @@ test('editing a routine before next release does not block the preceding complet
   assert.ok(H.undo(d,first.id,now));
   assert.equal(rows(d).length,0);
 });
+
+test('#90 undo reuses pre-action and validated post-action replay within one operation', () => {
+  // Each replay iterates events once; routine undo scans once more to restore
+  // its schedule. Detect redundant full scans while preserving its cursor scan.
+  for (const n of [0,350]) {
+    for (const kind of ['task','routine']) {
+      const d=D.empty();
+      for(let i=0;i<n;i++){
+        const item=D.create(d,'task','架空の履歴 '+i,now);
+        d.events.push({id:D.uid(),target:item.id,op:'complete',at:now.toISOString(),day:today,
+          name:item.name,occurrence:null,undoOf:null});
+      }
+      const item=kind==='routine'?R.add(d,'対象',C.defaults(),now):D.create(d,kind,'対象',now);
+      if(kind==='routine') assert.ok(R.take(d,item,'complete',now));
+      else D.action(d,item.id,'complete',now);
+      const completion=d.events.at(-1);
+      let scans=0;
+      d.events=new Proxy(d.events,{get(target,key,receiver){
+        if(key===Symbol.iterator) scans++;
+        return Reflect.get(target,key,receiver);
+      }});
+      assert.ok(H.undo(d,completion.id,now));
+      assert.equal(scans,kind==='routine'?3:2);
+      assert.equal(D.completed(d).length,n);
+      assert.equal(d.events.at(-1).undoOf,completion.id);
+      assert.equal(D.replay(d).states.get(item.id),'active');
+      if(kind==='routine') assert.ok(R.describe(item,now).active);
+      assert.equal(H.undo(d,completion.id,now),false);
+      const raw=JSON.stringify(d);
+      assert.deepEqual(D.parse(raw),JSON.parse(raw));
+    }
+  }
+});
